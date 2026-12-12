@@ -4,7 +4,7 @@ name: postmerge-ci
 # the merge-blocking suite. It keeps the broader postmerge signal in one run.
 on:
   push:
-    branches: [main]
+    branches: [main, ci/official-01773]
 
 jobs:
   # Keep reusable workflow calls alphabetized. Each child retains its own
