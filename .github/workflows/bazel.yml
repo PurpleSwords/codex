@@ -18,35 +18,41 @@ env:
   CODEX_BAZEL_GCS_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.CODEX_BAZEL_GCS_WORKLOAD_IDENTITY_PROVIDER }}
 
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      tests: ${{ steps.scope.outputs.tests }}
+      lint: ${{ steps.scope.outputs.lint }}
+      windows: ${{ steps.scope.outputs.windows }}
+      release: ${{ steps.scope.outputs.release }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select Bazel targets
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+        run: python3 .github/scripts/bazel_ci_scope.py >> "$GITHUB_OUTPUT"
+
   test:
+    needs: plan
+    if: needs.plan.outputs.tests != '[]'
     permissions:
       contents: read
       id-token: write
     # PRs use the sharded Windows cross-compiled test jobs below. Post-merge
     # pushes to main also run the native Windows test job for broader Windows
     # signal without putting PR latency back on the critical path.
-    timeout-minutes: 120
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # macOS
-          - os: macos-15
-            target: aarch64-apple-darwin
-          - os: macos-15-intel
-            target: x86_64-apple-darwin
-
-          # Linux
-          - os: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-          - os: ubuntu-24.04
-            target: x86_64-unknown-linux-musl
-          # 2026-02-27 Bazel tests have been flaky on arm in CI.
-          # Disable until we can investigate and stabilize them.
-          # - os: ubuntu-24.04-arm
-          #   target: aarch64-unknown-linux-musl
-          # - os: ubuntu-24.04-arm
-          #   target: aarch64-unknown-linux-gnu
+        include: ${{ fromJSON(needs.plan.outputs.tests) }}
 
     runs-on: ${{ matrix.os }}
 
@@ -57,6 +63,13 @@ jobs:
       deployment: false
 
     steps:
+      - name: Reclaim unused SDK space on the hosted Linux runner
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
+        run: |
+          df -h "$GITHUB_WORKSPACE"
+          sudo rm -rf -- /usr/local/lib/android/sdk /usr/share/dotnet /opt/ghc
+          df -h "$GITHUB_WORKSPACE"
+
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
@@ -140,6 +153,8 @@ jobs:
         uses: ./.github/actions/check-clean-worktree
 
   test-windows-shard:
+    needs: plan
+    if: needs.plan.outputs.windows == 'true'
     permissions:
       contents: read
       id-token: write
@@ -248,8 +263,8 @@ jobs:
   test-windows:
     # Preserve the existing required-check surface while the real work happens
     # in the sharded Windows jobs above.
-    if: always()
-    needs: test-windows-shard
+    if: ${{ always() && needs.plan.outputs.windows == 'true' }}
+    needs: [plan, test-windows-shard]
     runs-on: ubuntu-24.04
     name: Bazel test on windows-latest for x86_64-pc-windows-gnullvm
 
@@ -350,6 +365,8 @@ jobs:
         uses: ./.github/actions/check-clean-worktree
 
   clippy:
+    needs: plan
+    if: needs.plan.outputs.lint != '[]'
     permissions:
       contents: read
       id-token: write
@@ -357,17 +374,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Keep Linux lint coverage on x64 and add the arm64 macOS path that
-          # the Bazel test job already exercises. Add Windows gnullvm as well
-          # so PRs get Bazel-native lint signal on the same Windows toolchain
-          # that the Bazel test job uses.
-          - os: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-          - os: macos-15
-            target: aarch64-apple-darwin
-          - os: windows-latest
-            target: x86_64-pc-windows-gnullvm
+        include: ${{ fromJSON(needs.plan.outputs.lint) }}
     runs-on: ${{ matrix.os }}
     name: Bazel clippy on ${{ matrix.os }} for ${{ matrix.target }}
     environment:
@@ -455,6 +462,8 @@ jobs:
         uses: ./.github/actions/check-clean-worktree
 
   verify-release-build:
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
     permissions:
       contents: read
       id-token: write

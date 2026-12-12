@@ -348,11 +348,15 @@ jobs:
           target: ${{ matrix.target }}
 
       - name: Install cargo-chef
-        if: ${{ matrix.profile == 'release' }}
+        if: ${{ matrix.profile == 'release' && runner.os != 'Windows' }}
         uses: taiki-e/install-action@44c6d64aa62cd779e873306675c7a58e86d6d532 # v2.62.49
         with:
           tool: cargo-chef
           version: 0.1.71
+
+      - name: Install cargo-chef from source on Windows
+        if: ${{ matrix.profile == 'release' && runner.os == 'Windows' }}
+        run: cargo install --locked --version '=0.1.71' cargo-chef
 
       - name: Pre-warm dependency cache (cargo-chef)
         if: ${{ matrix.profile == 'release' }}

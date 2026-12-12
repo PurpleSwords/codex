@@ -7,10 +7,12 @@ The workflows in this directory are split so that pull requests get fast, review
 - Required checks run against GitHub's synthetic merge commit, not the pull
   request head alone. This includes changes already on `main` and catches
   conflicts before they reach the branch.
-- `bazel.yml` is the main pre-merge verification path for Rust code.
-  It runs Bazel `test` and Bazel `clippy` on the supported Bazel targets,
-  including the generated Rust test binaries needed to lint inline `#[cfg(test)]`
-  code.
+- `blocking-ci.yml` cancels superseded runs for the same PR, never main pushes.
+- `bazel.yml` selects tests and Clippy from the cumulative PR diff. Ordinary
+  Rust edits run on Linux GNU; platform-specific paths add their targets.
+  Documentation-only changes outside Rust skip Bazel builds. Shared build
+  and dependency changes expand to the full PR matrix on ready for review.
+  Dispatch `bazel.yml` manually for full verification including native Windows.
 - `rust-ci.yml` keeps the Cargo-native PR checks intentionally small:
   - `cargo fmt --check`
   - `cargo shear`
@@ -52,4 +54,4 @@ workflow selects one build-system matrix for the build, signing, and
 packaging jobs. Cargo artifacts remain the default.
 
 Once public Bazel CI passes, require the `Bazel result` check in the main
-branch ruleset. It reports the result of the full Bazel workflow.
+branch ruleset. It reports the result of the selected Bazel checks.
