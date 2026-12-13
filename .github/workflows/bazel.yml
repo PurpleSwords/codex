@@ -24,6 +24,7 @@ jobs:
       contents: read
     outputs:
       tests: ${{ steps.scope.outputs.tests }}
+      targets: ${{ steps.scope.outputs.targets }}
       lint: ${{ steps.scope.outputs.lint }}
       windows: ${{ steps.scope.outputs.windows }}
       release: ${{ steps.scope.outputs.release }}
@@ -101,7 +102,9 @@ jobs:
           releases="$(python3 .github/scripts/resolve_exec_server_releases.py)"
           echo "CODEX_COMPAT_RELEASES=$releases" >> "$GITHUB_ENV"
 
-      - name: bazel test //...
+      - name: Run selected Bazel tests
+        env:
+          DRAFT_TARGETS: ${{ needs.plan.outputs.targets }}
         shell: bash
         run: |
           bazel_targets=(
@@ -111,6 +114,10 @@ jobs:
             # transitively through `//...`.
             -//third_party/v8:all
           )
+          if [[ "$DRAFT_TARGETS" != '[]' ]]; then
+            selected="$(jq -er '.[]' <<< "$DRAFT_TARGETS")"
+            mapfile -t bazel_targets <<< "$selected"
+          fi
 
           bazel_wrapper_args=(
             --print-failed-action-summary
@@ -122,7 +129,16 @@ jobs:
             --test_verbose_timeout_warnings
             --build_metadata=COMMIT_SHA=${GITHUB_SHA}
           )
-          ./.github/scripts/run-bazel-ci.sh \
+          if [[ "$RUNNER_OS" == Linux && "${{ runner.environment }}" == github-hosted ]]; then
+            bazel_test_args+=(
+              --jobs=3
+              --local_test_jobs=2
+              --@rules_rust//rust/settings:extra_rustc_flag=-Cdebuginfo=0
+              --@rules_rust//rust/settings:extra_exec_rustc_flag=-Cdebuginfo=0
+              --@rules_rust//rust/settings:extra_rustc_flag=-Cstrip=symbols
+            )
+          fi
+          python3 .github/scripts/prepare_nextest_version.py bash .github/scripts/run-bazel-ci.sh \
             "${bazel_wrapper_args[@]}" \
             -- \
             "${bazel_test_args[@]}" \
@@ -235,9 +251,10 @@ jobs:
             --test_verbose_timeout_warnings
             --build_metadata=COMMIT_SHA=${GITHUB_SHA}
             --build_metadata=TAG_windows_test_shard=${BAZEL_TEST_SHARD}
+            --local_test_jobs=2
           )
 
-          ./.github/scripts/run-bazel-ci.sh \
+          python .github/scripts/prepare_nextest_version.py bash .github/scripts/run-bazel-ci.sh \
             --print-failed-action-summary \
             --print-failed-test-logs \
             --windows-cross-compile \
@@ -330,9 +347,10 @@ jobs:
             --test_verbose_timeout_warnings
             --build_metadata=COMMIT_SHA=${GITHUB_SHA}
             --build_metadata=TAG_windows_native_main=true
+            --local_test_jobs=2
           )
 
-          ./.github/scripts/run-bazel-ci.sh \
+          python .github/scripts/prepare_nextest_version.py bash .github/scripts/run-bazel-ci.sh \
             --print-failed-action-summary \
             --print-failed-test-logs \
             --windows-msvc-host-platform \
@@ -424,6 +442,14 @@ jobs:
           )
           bazel_wrapper_args=()
           bazel_target_list_args=()
+          if [[ "$RUNNER_OS" == Linux && "${{ runner.environment }}" == github-hosted ]]; then
+            bazel_clippy_args+=(
+              --jobs=3
+              --@rules_rust//rust/settings:extra_rustc_flag=-Cdebuginfo=0
+              --@rules_rust//rust/settings:extra_exec_rustc_flag=-Cdebuginfo=0
+              --@rules_rust//rust/settings:extra_rustc_flag=-Cstrip=symbols
+            )
+          fi
           if [[ "${RUNNER_OS}" == "Windows" ]]; then
             bazel_wrapper_args+=(--windows-cross-compile)
             bazel_target_list_args+=(--windows-cross-compile)

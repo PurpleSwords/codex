@@ -8,6 +8,16 @@ The workflows in this directory are split so that pull requests get fast, review
   request head alone. This includes changes already on `main` and catches
   conflicts before they reach the branch.
 - `blocking-ci.yml` cancels superseded runs for the same PR, never main pushes.
+- `CI required` is the baseline check. Review `Bazel result` independently:
+  changed functionality must pass its tests. Record any pre-existing failure
+  with the baseline run, affected targets and review decision before accepting
+  an exception. A failed job remains failed; it is not converted to success.
+- Linux-only drafts run two Bazel smoke targets and the changed Rust crates.
+  Unmapped Rust paths fall back to the full Linux selection. Platform changes
+  retain the relevant platform checks. Ready-for-review restores normal Clippy
+  and test selection, including changes made while the PR was a draft.
+- Draft V8 canaries defer CI wiring and `MODULE.bazel.lock`-only changes until
+  ready for review. V8 version changes and direct V8 inputs still trigger builds.
 - `bazel.yml` selects tests and Clippy from the cumulative PR diff. Ordinary
   Rust edits run on Linux GNU; platform-specific paths add their targets.
   Documentation-only changes outside Rust skip Bazel builds. Shared build
@@ -32,8 +42,9 @@ The workflows in this directory are split so that pull requests get fast, review
   - cross-platform `argument-comment-lint`
   - Linux remote-env tests
 
-The `0.177.3` nextest producer uses the upstream `0.0.0` development version
-for snapshot compatibility in its disposable checkout only. It builds with
+The `0.177.3` Bazel tests and nextest producer use the upstream `0.0.0`
+development version for snapshot compatibility in disposable checkouts only.
+The Bazel wrapper restores both manifests even on failure. Nextest builds with
 `--locked` and packages the same CLI for all four remote shards. Release and
 npm jobs do not run this preparation. Linux x64 nextest uses a derived copy of
 the verified V8 152.2.0 binding to match the native 64-byte inline limit;
@@ -60,5 +71,6 @@ build the additional Bazel artifacts on Rust release tags. The release
 workflow selects one build-system matrix for the build, signing, and
 packaging jobs. Cargo artifacts remain the default.
 
-Once public Bazel CI passes, require the `Bazel result` check in the main
-branch ruleset. It reports the result of the selected Bazel checks.
+Full Bazel, `rust-ci-full`, and V8 verification are not blanket prerequisites
+for every fork PR. The tag workflow retains its own build, artifact verification
+and publishing dependencies; do not waive those for a baseline test failure.

@@ -142,11 +142,20 @@ def changed_files(base: str, head: str, *, root: Path = ROOT) -> set[str]:
     return set(output.decode().splitlines())
 
 
+def draft_inputs(files: set[str]) -> set[str]:
+    return {
+        path
+        for path in files
+        if not path.startswith(".github/") and path != "MODULE.bazel.lock"
+    }
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base")
     parser.add_argument("--head")
     parser.add_argument("--force", action="store_true")
+    parser.add_argument("--draft", action="store_true")
     return parser.parse_args()
 
 
@@ -163,6 +172,8 @@ def main() -> None:
         raise SystemExit("--base and --head are required unless --force is set")
     else:
         files = changed_files(args.base, args.head)
+        if args.draft:
+            files = draft_inputs(files)
         base_version = v8_version_at_revision(merge_base(args.base, args.head))
         head_version = v8_version_at_revision(args.head)
 

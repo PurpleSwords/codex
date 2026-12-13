@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 from v8_canary_changes import changed_files
+from v8_canary_changes import draft_inputs
 from v8_canary_changes import canary_required
 from v8_canary_changes import merge_base
 from v8_canary_changes import resolved_v8_version
@@ -11,6 +12,16 @@ from v8_canary_changes import windows_source_required
 
 
 class V8CanaryChangesTest(unittest.TestCase):
+    def test_draft_defers_ci_wiring_but_keeps_v8_inputs(self) -> None:
+        files = {".github/workflows/v8-canary.yml", "MODULE.bazel.lock"}
+        version = "152.2.0"
+        self.assertTrue(canary_required(files, version, version))
+        self.assertFalse(canary_required(draft_inputs(files), version, version))
+        self.assertTrue(canary_required(draft_inputs(files), version, "153.0.0"))
+        files.add("patches/v8_array_sort_elements_kind.patch")
+        self.assertTrue(canary_required(draft_inputs(files), version, version))
+        self.assertTrue(windows_source_required(draft_inputs(files), version, version))
+
     def test_resolved_v8_version(self) -> None:
         cargo_lock = b"""\
 [[package]]

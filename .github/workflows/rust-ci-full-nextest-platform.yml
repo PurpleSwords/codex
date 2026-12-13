@@ -218,11 +218,16 @@ jobs:
           set -euo pipefail
           archive_dir="${RUNNER_TEMP}/nextest-archive"
           mkdir -p "${archive_dir}"
-          if [[ "${RUNNER_OS}" == "Linux" && "${RUNNER_ARCH}" == "ARM64" && "${CODEX_CI_TARGET}" == "aarch64-unknown-linux-gnu" ]]; then
-            # Bound concurrency for full GNU ARM archives on native Linux runners.
-            nproc
-            free -h
+          if [[ "$RUNNER_OS" == Linux && "${{ runner.environment }}" == github-hosted ]]; then
             export CARGO_BUILD_JOBS=2
+            while true; do
+              date -u
+              df -h "$RUNNER_TEMP" "$CARGO_TARGET_DIR"
+              free -h
+              sleep 120
+            done &
+            monitor_pid=$!
+            trap 'kill "$monitor_pid" 2>/dev/null || true' EXIT
           fi
           printf '%s\n' "$CODEX_VOICE_RUNTIME_RELATIVE" > "$archive_dir/voice-runtime-path.txt"
           cargo nextest --tool-config-file "codex-voice:$CODEX_VOICE_NEXTEST_CONFIG" archive \

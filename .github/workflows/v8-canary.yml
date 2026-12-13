@@ -6,7 +6,8 @@ name: v8-canary
 # unrelated events run only the cheap metadata job below.
 on:
   workflow_call:
-  pull_request: {}
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 concurrency:
@@ -52,6 +53,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           EVENT_NAME: ${{ github.event_name }}
+          DRAFT: ${{ github.event.pull_request.draft }}
           HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         shell: bash
         run: |
@@ -62,7 +64,11 @@ jobs:
           if [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
             output="$(python3 .github/scripts/v8_canary_changes.py --force)"
           else
-            output="$(python3 .github/scripts/v8_canary_changes.py \
+            args=()
+            if [[ "$EVENT_NAME" == pull_request && "$DRAFT" == true ]]; then
+              args+=(--draft)
+            fi
+            output="$(python3 .github/scripts/v8_canary_changes.py "${args[@]}" \
               --base "${BASE_SHA}" \
               --head "${HEAD_SHA}")"
           fi

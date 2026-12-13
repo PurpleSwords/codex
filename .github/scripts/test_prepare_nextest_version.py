@@ -1,11 +1,34 @@
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 
 from prepare_nextest_version import prepare
+from prepare_nextest_version import run_with_snapshot_version
 
 
 class NextestVersionTests(unittest.TestCase):
+    def test_bazel_failure_restores_original_files_and_exit_code(self):
+        with TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            manifest = workspace / "Cargo.toml"
+            lock = workspace / "Cargo.lock"
+            original = b'[workspace.package]\r\nversion = "0.177.3"\r\n'
+            local = b'[[package]]\nname = "codex-cli"\nversion = "0.177.3"\n'
+            manifest.write_bytes(original)
+            lock.write_bytes(local)
+            command = [
+                sys.executable,
+                "-c",
+                "import sys, pathlib; sys.exit(3 if all('0.0.0' in pathlib.Path(p).read_text() for p in sys.argv[1:]) else 1)",
+                str(manifest),
+                str(lock),
+            ]
+            self.assertEqual(run_with_snapshot_version(workspace, command), 3)
+            self.assertEqual(
+                (manifest.read_bytes(), lock.read_bytes()), (original, local)
+            )
+
     def test_only_local_release_packages_change(self):
         with TemporaryDirectory() as directory:
             workspace = Path(directory)
@@ -22,7 +45,9 @@ class NextestVersionTests(unittest.TestCase):
             prepare(workspace)
             prepare(workspace)
             self.assertEqual(manifest.read_text(), header.replace("0.177.3", "0.0.0"))
-            self.assertEqual(lock.read_text(), local.replace("0.177.3", "0.0.0") + external)
+            self.assertEqual(
+                lock.read_text(), local.replace("0.177.3", "0.0.0") + external
+            )
 
     def test_other_baselines_are_untouched(self):
         with TemporaryDirectory() as directory:

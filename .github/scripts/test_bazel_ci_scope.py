@@ -1,9 +1,47 @@
 import unittest
+from pathlib import Path
 
-from bazel_ci_scope import INTEL, LINUX, MAC, MUSL, WINDOWS, select_jobs
+from bazel_ci_scope import INTEL, LINUX, MAC, MUSL, WINDOWS, plan_jobs, select_jobs
 
 
 class BazelScopeTest(unittest.TestCase):
+    def test_workflow_names_do_not_select_draft_platforms(self):
+        workflow = ".github/workflows/rust-release-windows.yml"
+        jobs = select_jobs([workflow], draft=True)
+        self.assertEqual(jobs["tests"], [LINUX])
+        self.assertFalse(jobs["windows"])
+        self.assertTrue(select_jobs([workflow], draft=False)["windows"])
+
+    def test_draft_includes_changed_crates_once_and_falls_back_for_unknowns(self):
+        root = Path(__file__).resolve().parents[2]
+        paths = [
+            "codex-rs/core/src/client.rs",
+            "codex-rs/core/tests/suite/scenarios.rs",
+            "codex-rs/utils/cli/src/legacy_fields.rs",
+            "codex-rs/Cargo.lock",
+        ]
+        draft = plan_jobs(paths, draft=True, root=root)
+        self.assertEqual(draft["lint"], [])
+        self.assertEqual(
+            draft["targets"],
+            [
+                "//codex-rs/ansi-escape:all",
+                "//codex-rs/core/...",
+                "//codex-rs/utils/absolute-path:all",
+                "//codex-rs/utils/cli/...",
+            ],
+        )
+        for changed, is_draft in (
+            (paths + ["codex-rs/unknown.rs"], True),
+            (paths + ["codex-rs/core/src/windows.rs"], True),
+            (paths, False),
+            (None, False),
+        ):
+            with self.subTest(paths=changed, draft=is_draft):
+                jobs = plan_jobs(changed, draft=is_draft, root=root)
+                self.assertEqual(jobs["targets"], [])
+                self.assertIn(LINUX, jobs["lint"])
+
     def test_main_and_manual_verify_all_platforms(self):
         self.assertEqual(
             select_jobs(None, draft=False),

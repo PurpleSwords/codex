@@ -1,5 +1,7 @@
-"""Use upstream's snapshot version only in the disposable nextest build checkout."""
+"""Use upstream's snapshot version only in disposable CI test checkouts."""
 
+import subprocess
+import sys
 from pathlib import Path
 
 
@@ -24,5 +26,20 @@ def prepare(workspace: Path) -> None:
     )
 
 
+def run_with_snapshot_version(workspace: Path, command: list[str]) -> int:
+    originals = {
+        path: path.read_bytes()
+        for path in (workspace / "Cargo.toml", workspace / "Cargo.lock")
+    }
+    try:
+        prepare(workspace)
+        return subprocess.run(command, check=False).returncode
+    finally:
+        for path, contents in originals.items():
+            path.write_bytes(contents)
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        sys.exit(run_with_snapshot_version(Path("codex-rs"), sys.argv[1:]))
     prepare(Path.cwd())

@@ -3,7 +3,7 @@
 import json
 import os
 import subprocess
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 
 LINUX = {"os": "ubuntu-24.04", "target": "x86_64-unknown-linux-gnu"}
@@ -31,6 +31,8 @@ def select_jobs(paths: list[str] | None, *, draft: bool) -> dict:
         ):
             full = not draft
         linux = True
+        if draft and path.startswith(".github/workflows/"):
+            continue
         windows |= "windows" in path or file.suffix == ".ps1"
         mac |= any(token in path for token in ("macos", "darwin", "seatbelt"))
         musl |= "musl" in path or "linux-sandbox" in path
@@ -47,6 +49,36 @@ def select_jobs(paths: list[str] | None, *, draft: bool) -> dict:
     return {"tests": tests, "lint": lint, "windows": full or windows, "release": full}
 
 
+def draft_targets(paths: list[str], root: Path) -> list[str]:
+    targets = {"//codex-rs/ansi-escape:all", "//codex-rs/utils/absolute-path:all"}
+    for path in paths:
+        if not path.startswith("codex-rs/") or path in {
+            "codex-rs/Cargo.lock",
+            "codex-rs/Cargo.toml",
+            "codex-rs/rust-toolchain.toml",
+        }:
+            continue
+        for package in PurePosixPath(path).parents:
+            if package == PurePosixPath("codex-rs"):
+                return []
+            if (root / package / "BUILD.bazel").is_file() and (
+                root / package / "Cargo.toml"
+            ).is_file():
+                targets.add(f"//{package}/...")
+                break
+    return sorted(targets)
+
+
+def plan_jobs(paths: list[str] | None, *, draft: bool, root: Path) -> dict:
+    jobs = select_jobs(paths, draft=draft)
+    targets = []
+    if draft and paths and jobs["tests"] == [LINUX] and not jobs["windows"]:
+        targets = draft_targets(paths, root)
+        if targets:
+            jobs["lint"] = []
+    return {**jobs, "targets": targets}
+
+
 def main() -> None:
     paths = None
     if os.environ["GITHUB_EVENT_NAME"] == "pull_request":
@@ -57,9 +89,9 @@ def main() -> None:
             ["git", "diff", "--name-only", "--no-renames", "-z", base, "HEAD", "--"]
         )
         paths = [os.fsdecode(path) for path in changed.split(b"\0") if path]
-    for key, value in select_jobs(
-        paths, draft=os.environ.get("DRAFT") == "true"
-    ).items():
+    draft = os.environ.get("DRAFT") == "true"
+    jobs = plan_jobs(paths, draft=draft, root=Path.cwd())
+    for key, value in jobs.items():
         print(f"{key}={json.dumps(value)}")
 
 
