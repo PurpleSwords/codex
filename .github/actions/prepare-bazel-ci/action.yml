@@ -7,6 +7,9 @@ inputs:
   cache-scope:
     description: Logical namespace used to keep concurrent Bazel jobs from reserving the same repository cache key.
     required: true
+  use-cache:
+    description: Restore external dependencies and enable remote build caching when available.
+    default: 'true'
 outputs:
   repository-cache-path:
     description: Filesystem path used for the Bazel repository cache.
@@ -27,6 +30,7 @@ runs:
     - name: Authenticate the Bazel cache
       id: gcs
       if: >-
+        inputs.use-cache == 'true' &&
         github.repository == 'openai/codex' && github.ref_protected &&
         env.CODEX_BAZEL_GCS_BUCKET != '' && env.CODEX_BAZEL_GCS_WORKLOAD_IDENTITY_PROVIDER != '' &&
         ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
@@ -171,6 +175,7 @@ runs:
     # instead of failing the job.
     - name: Restore bazel repository cache
       id: cache_bazel_repository_restore
+      if: inputs.use-cache == 'true'
       continue-on-error: true
       uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
       with:

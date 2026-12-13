@@ -16,7 +16,7 @@ The workflows in this directory are split so that pull requests get fast, review
 - `rust-ci.yml` keeps the Cargo-native PR checks intentionally small:
   - `cargo fmt --check`
   - `cargo shear`
-  - `argument-comment-lint` on Linux, macOS, and Windows
+  - Advisory `argument-comment-lint` on macOS, Linux, and Windows for relevant non-draft PRs and manual runs (180 minutes per job). Drafts defer this matrix until ready for review; pushes to `main` rely on `rust-ci-full.yml` instead.
   - `tools/argument-comment-lint` package tests when the lint or its workflow wiring changes
 
 ## Post-Merge On `main`
