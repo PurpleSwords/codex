@@ -114,7 +114,7 @@ jobs:
         with:
           target: ${{ matrix.target }}
           cache-scope: bazel-release-${{ matrix.bundle }}
-          use-cache: 'false'
+          use-cache: "false"
 
       - name: Configure rusty_v8 artifact overrides and verify checksums
         if: matrix.build-system == 'cargo'
@@ -229,7 +229,7 @@ jobs:
         with:
           target: ${{ matrix.target }}
           cache-scope: release-voice-windows
-          use-cache: 'false'
+          use-cache: "false"
       - uses: ./.github/actions/setup-msvc-env
         with:
           target: ${{ matrix.target }}

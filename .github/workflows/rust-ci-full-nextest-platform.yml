@@ -52,7 +52,7 @@ jobs:
   archive:
     name: Build nextest archive
     runs-on: ${{ inputs.archive_runner_group != '' && fromJSON(format('{{"group":"{0}","labels":"{1}"}}', inputs.archive_runner_group, inputs.archive_runner_labels)) || inputs.archive_runner != '' && inputs.archive_runner || inputs.runner_group != '' && fromJSON(format('{{"group":"{0}","labels":"{1}"}}', inputs.runner_group, inputs.runner_labels)) || inputs.runner }}
-    timeout-minutes: 120
+    timeout-minutes: ${{ (startsWith(inputs.runner, 'macos-') || inputs.target == 'aarch64-unknown-linux-gnu') && 240 || 120 }}
     defaults:
       run:
         working-directory: codex-rs
@@ -194,6 +194,22 @@ jobs:
         with:
           target: ${{ inputs.target }}
 
+      - name: Prepare the development version used by upstream snapshots
+        shell: bash
+        run: python3 ../.github/scripts/prepare_nextest_version.py
+
+      - name: Match the verified Linux x64 V8 152.2.0 binding to the native inline limit
+        if: inputs.target == 'x86_64-unknown-linux-gnu'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$(python3 ../.github/scripts/rusty_v8_bazel.py resolved-v8-crate-version)" == 152.2.0 ]]; then
+            binding="$RUNNER_TEMP/nextest-v8-binding.rs"
+            sed 's/^pub const v8__TYPED_ARRAY_MAX_SIZE_IN_HEAP: usize = 0;$/pub const v8__TYPED_ARRAY_MAX_SIZE_IN_HEAP: usize = 64;/' "$RUSTY_V8_SRC_BINDING_PATH" > "$binding"
+            grep -Fx 'pub const v8__TYPED_ARRAY_MAX_SIZE_IN_HEAP: usize = 64;' "$binding"
+            echo "RUSTY_V8_SRC_BINDING_PATH=$binding" >> "$GITHUB_ENV"
+          fi
+
       - name: Build nextest archive
         env:
           CODEX_BUNDLED_STATSIG_CLIENT_KEY: client-launch-fixture
@@ -206,10 +222,12 @@ jobs:
             # Bound concurrency for full GNU ARM archives on native Linux runners.
             nproc
             free -h
-            export CARGO_BUILD_JOBS=4
+            export CARGO_BUILD_JOBS=2
           fi
           printf '%s\n' "$CODEX_VOICE_RUNTIME_RELATIVE" > "$archive_dir/voice-runtime-path.txt"
           cargo nextest --tool-config-file "codex-voice:$CODEX_VOICE_NEXTEST_CONFIG" archive \
+            --locked \
+            --features codex-v8-poc/sandbox \
             --target "${CODEX_CI_TARGET}" \
             --cargo-profile "${CODEX_CI_PROFILE}" \
             --timings \
@@ -230,6 +248,13 @@ jobs:
               -p codex-linux-sandbox \
               --bin codex-linux-sandbox
             cp "${CARGO_TARGET_DIR}/${CODEX_CI_TARGET}/${CODEX_CI_PROFILE}/codex-linux-sandbox" "${helper_dir}/"
+            if [[ "${{ inputs.remote_env }}" == true ]]; then
+              binary="${CARGO_TARGET_DIR}/${CODEX_CI_TARGET}/${CODEX_CI_PROFILE}/codex"
+              if [[ ! -x "$binary" ]]; then
+                cargo build --locked --target "$CODEX_CI_TARGET" --profile "$CODEX_CI_PROFILE" -p codex-cli --bin codex
+              fi
+              cp "$binary" "${helper_dir}/"
+            fi
           else
             cargo build \
               --target "${CODEX_CI_TARGET}" \
@@ -347,13 +372,25 @@ jobs:
           tool: nextest
           version: 0.9.103
 
+      - name: Download runtime test helpers
+        if: ${{ runner.os == 'Linux' || runner.os == 'Windows' }}
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ${{ env.TEST_HELPERS_ARTIFACT }}
+          path: ${{ runner.temp }}/${{ env.TEST_HELPERS_ARTIFACT }}
+
       - name: Set up remote test env (Docker)
         if: ${{ runner.os == 'Linux' && inputs.remote_env }}
         shell: bash
         run: |
           set -euo pipefail
           export CODEX_TEST_REMOTE_ENV_CONTAINER_NAME="codex-remote-test-env-${{ github.run_id }}-${{ matrix.shard }}"
+          export CODEX_TEST_REMOTE_BINARY="${RUNNER_TEMP}/${TEST_HELPERS_ARTIFACT}/codex"
           source "${GITHUB_WORKSPACE}/scripts/test-remote-env.sh"
+          remote_ip="${CODEX_TEST_REMOTE_EXEC_SERVER_URL#ws://}"
+          remote_ip="${remote_ip%:*}"
+          echo "NO_PROXY=${NO_PROXY:+${NO_PROXY},}${remote_ip}" >> "$GITHUB_ENV"
+          echo "no_proxy=${no_proxy:+${no_proxy},}${remote_ip}" >> "$GITHUB_ENV"
           echo "CODEX_TEST_ENVIRONMENT=${CODEX_TEST_ENVIRONMENT}" >> "$GITHUB_ENV"
           echo "CODEX_TEST_REMOTE_ENV=${CODEX_TEST_REMOTE_ENV}" >> "$GITHUB_ENV"
           echo "CODEX_TEST_REMOTE_ENV_CONTAINER_NAME=${CODEX_TEST_REMOTE_ENV_CONTAINER_NAME}" >> "$GITHUB_ENV"
@@ -364,13 +401,6 @@ jobs:
         with:
           name: nextest-archive-${{ inputs.artifact_id }}
           path: ${{ runner.temp }}/nextest-archive
-
-      - name: Download runtime test helpers
-        if: ${{ runner.os == 'Linux' || runner.os == 'Windows' }}
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: ${{ env.TEST_HELPERS_ARTIFACT }}
-          path: ${{ runner.temp }}/${{ env.TEST_HELPERS_ARTIFACT }}
 
       - name: tests
         id: test

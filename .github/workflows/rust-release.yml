@@ -284,7 +284,7 @@ jobs:
         with:
           target: ${{ matrix.target }}
           cache-scope: bazel-release-${{ matrix.bundle }}
-          use-cache: 'false'
+          use-cache: "false"
 
       - name: Build Bazel release binaries and symbols
         if: ${{ matrix.build-system == 'bazel' }}
@@ -633,7 +633,7 @@ jobs:
         with:
           target: ${{ matrix.target }}
           cache-scope: bazel-release-primary
-          use-cache: 'false'
+          use-cache: "false"
       - name: Build matching helper and native runtime
         shell: bash
         env:

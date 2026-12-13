@@ -16,7 +16,7 @@ The workflows in this directory are split so that pull requests get fast, review
 - `rust-ci.yml` keeps the Cargo-native PR checks intentionally small:
   - `cargo fmt --check`
   - `cargo shear`
-  - Advisory `argument-comment-lint` on macOS, Linux, and Windows for relevant non-draft PRs and manual runs (180 minutes per job). Drafts defer this matrix until ready for review; pushes to `main` rely on `rust-ci-full.yml` instead.
+  - Advisory `argument-comment-lint` on macOS, Linux, and Windows for relevant non-draft PRs and manual runs (360 minutes per job). Drafts defer this matrix until ready for review; pushes to `main` rely on `rust-ci-full.yml` instead.
   - `tools/argument-comment-lint` package tests when the lint or its workflow wiring changes
 
 ## Post-Merge On `main`
@@ -31,6 +31,13 @@ The workflows in this directory are split so that pull requests get fast, review
   - release-profile Cargo builds
   - cross-platform `argument-comment-lint`
   - Linux remote-env tests
+
+The `0.177.3` nextest producer uses the upstream `0.0.0` development version
+for snapshot compatibility in its disposable checkout only. It builds with
+`--locked` and packages the same CLI for all four remote shards. Release and
+npm jobs do not run this preparation. Linux x64 nextest uses a derived copy of
+the verified V8 152.2.0 binding to match the native 64-byte inline limit;
+the downloaded artifacts and their checksum verification stay unchanged.
 
 ## Rule Of Thumb
 

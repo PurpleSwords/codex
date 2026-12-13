@@ -267,7 +267,14 @@ fi
 
 if [[ "${RUNNER_OS:-}" == "Windows" && $windows_cross_compile -eq 1 ]]; then
   # Bound concurrent native Windows actions to fit the runner.
-  post_config_bazel_args+=(--jobs=8)
+  windows_jobs=8
+  for arg in "${bazel_args[@]}"; do
+    if [[ "$arg" == --config=clippy ]]; then
+      windows_jobs=3
+      break
+    fi
+  done
+  post_config_bazel_args+=("--jobs=${windows_jobs}")
 fi
 
 if [[ -n "${BAZEL_REPO_CONTENTS_CACHE:-}" ]]; then
