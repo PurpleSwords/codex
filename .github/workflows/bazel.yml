@@ -105,7 +105,7 @@ jobs:
       - name: Run selected Bazel tests
         env:
           DRAFT_TARGETS: ${{ needs.plan.outputs.targets }}
-          INTEL_SHARD: ${{ matrix.shard }}
+          MACOS_SHARD: ${{ matrix.shard }}
         shell: bash
         run: |
           set -euo pipefail
@@ -116,11 +116,18 @@ jobs:
             # transitively through `//...`.
             -//third_party/v8:all
           )
-          if [[ -n "$INTEL_SHARD" ]]; then
+          if [[ -n "$MACOS_SHARD" ]]; then
+            if [[ "${{ runner.environment }}" == github-hosted ]]; then
+              df -h "$GITHUB_WORKSPACE"
+              if [[ $(ulimit -Sn) != unlimited ]] && (( $(ulimit -Sn) < 16384 )); then
+                ulimit -Sn 16384 || echo '::warning::Could not raise the open file limit to 16384'
+              fi
+              echo "Open files: $(ulimit -Sn) soft, $(ulimit -Hn) hard"
+            fi
             query='tests(//...) except tests(//third_party/v8:all) except attr(tags, "manual", tests(//...))'
             selected="$(./.github/scripts/run-bazel-query-ci.sh --output=label -- "$query" |
               LC_ALL=C sort |
-              python3 .github/scripts/select_windows_bazel_targets.py --native-labels --shard "$INTEL_SHARD" --shard-count 2)"
+              python3 .github/scripts/select_windows_bazel_targets.py --native-labels --shard "$MACOS_SHARD" --shard-count 2)"
             bazel_targets=()
             while IFS= read -r label; do
               bazel_targets+=("$label")
@@ -140,17 +147,20 @@ jobs:
             --test_verbose_timeout_warnings
             --build_metadata=COMMIT_SHA=${GITHUB_SHA}
           )
-          if [[ -n "$INTEL_SHARD" ]]; then
+          if [[ -n "$MACOS_SHARD" ]]; then
             bazel_test_args+=(--skip_incompatible_explicit_targets)
           fi
-          if [[ "$RUNNER_OS" == Linux && "${{ runner.environment }}" == github-hosted ]]; then
+          if [[ "${{ runner.environment }}" == github-hosted ]]; then
             bazel_test_args+=(
               --jobs=3
               --local_test_jobs=2
+              --test_env=RUST_TEST_THREADS=2
               --@rules_rust//rust/settings:extra_rustc_flag=-Cdebuginfo=0
               --@rules_rust//rust/settings:extra_exec_rustc_flag=-Cdebuginfo=0
-              --@rules_rust//rust/settings:extra_rustc_flag=-Cstrip=symbols
             )
+            if [[ "$RUNNER_OS" == Linux ]]; then
+              bazel_test_args+=(--@rules_rust//rust/settings:extra_rustc_flag=-Cstrip=symbols)
+            fi
           fi
           python3 .github/scripts/prepare_nextest_version.py bash .github/scripts/run-bazel-ci.sh \
             "${bazel_wrapper_args[@]}" \
@@ -158,6 +168,10 @@ jobs:
             "${bazel_test_args[@]}" \
             -- \
             "${bazel_targets[@]}"
+
+      - name: Report remaining test disk space
+        if: always() && runner.environment == 'github-hosted'
+        run: df -h "$GITHUB_WORKSPACE"
 
       - name: Upload Bazel execution logs
         if: always() && !cancelled()
@@ -171,7 +185,7 @@ jobs:
       # Save the job-scoped Bazel repository cache after cache misses. Keep the
       # upload non-fatal so cache service issues never fail the job itself.
       - name: Save bazel repository cache
-        if: always() && !cancelled() && steps.prepare_bazel.outputs.repository-cache-hit != 'true'
+        if: always() && !cancelled() && matrix.shard != 2 && steps.prepare_bazel.outputs.repository-cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
         with:
@@ -266,6 +280,7 @@ jobs:
             --build_metadata=COMMIT_SHA=${GITHUB_SHA}
             --build_metadata=TAG_windows_test_shard=${BAZEL_TEST_SHARD}
             --local_test_jobs=2
+            --test_env=RUST_TEST_THREADS=1
           )
 
           git_bash="$(cygpath -am /usr/bin/bash.exe)"
@@ -360,6 +375,7 @@ jobs:
             --build_metadata=COMMIT_SHA=${GITHUB_SHA}
             --build_metadata=TAG_windows_native_main=true
             --local_test_jobs=2
+            --test_env=RUST_TEST_THREADS=1
           )
 
           git_bash="$(cygpath -am /usr/bin/bash.exe)"
@@ -531,6 +547,13 @@ jobs:
       deployment: false
 
     steps:
+      - name: Reclaim unused SDK space on the hosted Linux runner
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
+        run: |
+          df -h "$GITHUB_WORKSPACE"
+          sudo rm -rf -- /usr/local/lib/android/sdk /usr/share/dotnet /opt/ghc
+          df -h "$GITHUB_WORKSPACE"
+
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
@@ -579,6 +602,16 @@ jobs:
             --build_metadata=TAG_job=verify-release-build
             --build_metadata=TAG_rust_debug_assertions=off
           )
+
+          if [[ "$RUNNER_OS" != Windows && "${{ runner.environment }}" == github-hosted ]]; then
+            df -h "$GITHUB_WORKSPACE"
+            trap 'df -h "$GITHUB_WORKSPACE"' EXIT
+            bazel_build_args+=(
+              --jobs=3
+              --@rules_rust//rust/settings:extra_rustc_flag=-Cdebuginfo=0
+              --@rules_rust//rust/settings:extra_exec_rustc_flag=-Cdebuginfo=0
+            )
+          fi
 
           bazel_target_lines="$(bash ./scripts/list-bazel-release-targets.sh)"
           bazel_targets=()

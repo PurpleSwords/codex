@@ -28,7 +28,7 @@ The workflows in this directory are split so that pull requests get fast, review
   - `cargo shear`
   - `tools/argument-comment-lint` package tests when the lint or its workflow wiring changes
 - `argument-comment-advisory.yml` runs the Bazel lint matrix separately on relevant non-draft PRs and manual runs. Runner capacity failures cannot block `CI required`. Pushes to `main` use `rust-ci-full.yml` instead.
-- Intel macOS Bazel tests use two independent shards with distinct logs. Native Windows tests and release verification have a 360-minute budget.
+- Both macOS architectures run two independent Bazel test shards each. Each shard uploads distinct logs, but only the first saves the shared repository cache. Hosted Linux and macOS jobs limit test parallelism and omit Rust debug info during tests and release verification. Native Windows tests and release verification have a 360-minute budget.
 
 ## Post-Merge On `main`
 
