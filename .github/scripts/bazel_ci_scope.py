@@ -11,6 +11,18 @@ MUSL = {"os": "ubuntu-24.04", "target": "x86_64-unknown-linux-musl"}
 MAC = {"os": "macos-15", "target": "aarch64-apple-darwin"}
 INTEL = {"os": "macos-15-intel", "target": "x86_64-apple-darwin"}
 WINDOWS = {"os": "windows-latest", "target": "x86_64-pc-windows-gnullvm"}
+SHARED_BUILD_PATHS = {
+    "MODULE.bazel.lock",
+    ".bazelrc",
+    "codex-rs/Cargo.lock",
+    "codex-rs/Cargo.toml",
+    "workspace_root_test_launcher.sh.tpl",
+    "workspace_root_test_launcher.bat.tpl",
+}
+SHARED_SHARD_SCRIPTS = {
+    ".github/scripts/select_windows_bazel_targets.py",
+    ".github/scripts/test_select_windows_bazel_targets.py",
+}
 
 
 def select_jobs(paths: list[str] | None, *, draft: bool) -> dict:
@@ -24,14 +36,8 @@ def select_jobs(paths: list[str] | None, *, draft: bool) -> dict:
             continue
         if path.startswith(("scripts/install/", "sdk/", "codex-cli/")):
             continue
-        if (
-            file.name in {"Cargo.toml", "Cargo.lock", "BUILD", "rust-toolchain.toml"}
-            or file.suffix in {".bazel", ".bzl"}
-            or not path.startswith("codex-rs/")
-        ):
-            full = not draft
         linux = True
-        if draft and path.startswith(".github/workflows/"):
+        if path.startswith(".github/workflows/") or path in SHARED_SHARD_SCRIPTS:
             continue
         windows |= "windows" in path or file.suffix == ".ps1"
         mac |= any(token in path for token in ("macos", "darwin", "seatbelt"))
@@ -52,9 +58,15 @@ def select_jobs(paths: list[str] | None, *, draft: bool) -> dict:
     return {"tests": tests, "lint": lint, "windows": full or windows, "release": full}
 
 
-def draft_targets(paths: list[str], root: Path) -> list[str]:
+def pr_targets(paths: list[str], root: Path, *, draft: bool) -> list[str]:
     targets = {"//codex-rs/ansi-escape:all", "//codex-rs/utils/absolute-path:all"}
     for path in paths:
+        if not draft and (
+            path in SHARED_BUILD_PATHS
+            or PurePosixPath(path).suffix in {".bazel", ".bzl"}
+            or PurePosixPath(path).name in {"BUILD", "rust-toolchain.toml"}
+        ):
+            return []
         if not path.startswith("codex-rs/") or path in {
             "codex-rs/Cargo.lock",
             "codex-rs/Cargo.toml",
@@ -75,9 +87,9 @@ def draft_targets(paths: list[str], root: Path) -> list[str]:
 def plan_jobs(paths: list[str] | None, *, draft: bool, root: Path) -> dict:
     jobs = select_jobs(paths, draft=draft)
     targets = []
-    if draft and paths and jobs["tests"] == [LINUX] and not jobs["windows"]:
-        targets = draft_targets(paths, root)
-        if targets:
+    if paths and jobs["tests"] == [LINUX] and not jobs["windows"]:
+        targets = pr_targets(paths, root, draft=draft)
+        if draft and targets:
             jobs["lint"] = []
     return {**jobs, "targets": targets}
 

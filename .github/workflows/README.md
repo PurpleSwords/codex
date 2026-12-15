@@ -12,17 +12,22 @@ The workflows in this directory are split so that pull requests get fast, review
   changed functionality must pass its tests. Record any pre-existing failure
   with the baseline run, affected targets and review decision before accepting
   an exception. A failed job remains failed; it is not converted to success.
-- Linux-only drafts run two Bazel smoke targets and the changed Rust crates.
-  Unmapped Rust paths fall back to the full Linux selection. Platform changes
-  retain the relevant platform checks. Ready-for-review restores normal Clippy
-  and test selection, including changes made while the PR was a draft.
+- Linux-only PRs run two smoke targets and the changed Rust crates. Unmapped
+  Rust paths fall back to all Linux tests. Ready-for-review adds Linux Clippy
+  and expands shared build and lockfile changes to all Linux tests. Platform
+  source changes still select their platforms; workflow filenames do not.
 - Draft V8 canaries defer CI wiring and `MODULE.bazel.lock`-only changes until
   ready for review. V8 version changes and direct V8 inputs still trigger builds.
 - `bazel.yml` selects tests and Clippy from the cumulative PR diff. Ordinary
   Rust edits run on Linux GNU; platform-specific paths add their targets.
-  Documentation-only changes outside Rust skip Bazel builds. Shared build
-  and dependency changes expand to the full PR matrix on ready for review.
-  Dispatch `bazel.yml` manually for full verification including native Windows.
+  Documentation-only changes outside Rust skip Bazel builds. Use manual `full`
+  or a main push for the complete matrix, including native Windows and release checks.
+- Dispatch `bazel.yml` with `suite=compare-01773` for four isolated jobs:
+  Linux GNU network approval tests and Windows prompt-prefix compilation and
+  sandbox tests, each on the candidate and the `58a34cdec0` Rust source tree.
+  Both use the candidate's CI harness and corrected lockfiles. This is not an
+  unmodified tag build. A focused pass does not certify the full release or
+  excuse earlier failures. Review both source results before accepting exceptions.
 - `rust-ci.yml` keeps the Cargo-native PR checks intentionally small:
   - `cargo fmt --check`
   - `cargo shear`

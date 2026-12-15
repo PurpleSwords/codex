@@ -5,12 +5,47 @@ from bazel_ci_scope import INTEL, LINUX, MAC, MUSL, WINDOWS, plan_jobs, select_j
 
 
 class BazelScopeTest(unittest.TestCase):
-    def test_workflow_names_do_not_select_draft_platforms(self):
+    def test_workflow_names_do_not_select_platforms(self):
         workflow = ".github/workflows/rust-release-windows.yml"
         jobs = select_jobs([workflow], draft=True)
         self.assertEqual(jobs["tests"], [LINUX])
         self.assertFalse(jobs["windows"])
-        self.assertTrue(select_jobs([workflow], draft=False)["windows"])
+        self.assertEqual(select_jobs([workflow], draft=False), jobs)
+
+    def test_shared_shard_scripts_do_not_force_windows_for_a_build_change(self):
+        root = Path(__file__).resolve().parents[2]
+        paths = [
+            ".github/scripts/select_windows_bazel_targets.py",
+            ".github/scripts/test_select_windows_bazel_targets.py",
+            "codex-rs/Cargo.lock",
+        ]
+        self.assertEqual(
+            plan_jobs(paths, draft=False, root=root),
+            plan_jobs(["codex-rs/Cargo.lock"], draft=False, root=root),
+        )
+        for path in ("codex-rs/windows-sandbox-rs/src/lib.rs", "scripts/setup.ps1"):
+            with self.subTest(path=path):
+                jobs = plan_jobs([*paths, path], draft=False, root=root)
+                self.assertTrue(jobs["windows"])
+                self.assertIn(WINDOWS, jobs["lint"])
+
+    def test_ready_crate_edit_keeps_its_tests_and_linux_lint(self):
+        root = Path(__file__).resolve().parents[2]
+        jobs = plan_jobs(["codex-rs/core/src/client.rs"], draft=False, root=root)
+        self.assertEqual(
+            jobs,
+            {
+                "tests": [LINUX],
+                "lint": [LINUX],
+                "windows": False,
+                "release": False,
+                "targets": [
+                    "//codex-rs/ansi-escape:all",
+                    "//codex-rs/core/...",
+                    "//codex-rs/utils/absolute-path:all",
+                ],
+            },
+        )
 
     def test_draft_includes_changed_crates_once_and_falls_back_for_unknowns(self):
         root = Path(__file__).resolve().parents[2]
@@ -100,15 +135,26 @@ class BazelScopeTest(unittest.TestCase):
             },
         )
 
-    def test_ready_for_review_expands_build_changes(self):
+    def test_ready_shared_build_changes_expand_linux_only(self):
+        root = Path(__file__).resolve().parents[2]
         for path in (
             "MODULE.bazel.lock",
             "codex-rs/Cargo.lock",
-            ".github/workflows/bazel.yml",
+            "workspace_root_test_launcher.sh.tpl",
+            "workspace_root_test_launcher.bat.tpl",
+            "defs.bzl",
+            "codex-rs/core/BUILD.bazel",
         ):
             with self.subTest(path=path):
                 self.assertEqual(
-                    select_jobs([path], draft=False), select_jobs(None, draft=False)
+                    plan_jobs([path], draft=False, root=root),
+                    {
+                        "tests": [LINUX],
+                        "lint": [LINUX],
+                        "windows": False,
+                        "release": False,
+                        "targets": [],
+                    },
                 )
                 self.assertEqual(
                     select_jobs([path], draft=True),

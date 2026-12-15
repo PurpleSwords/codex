@@ -6,6 +6,12 @@ name: Bazel
 on:
   workflow_call:
   workflow_dispatch:
+    inputs:
+      suite:
+        description: Full matrix or focused 0.177.3 source comparison
+        type: choice
+        options: [full, compare-01773]
+        default: full
 
 concurrency:
   # Cancel previous actions from the same PR or branch except 'main' branch.
@@ -18,7 +24,89 @@ env:
   CODEX_BAZEL_GCS_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.CODEX_BAZEL_GCS_WORKLOAD_IDENTITY_PROVIDER }}
 
 jobs:
+  compare:
+    if: github.event_name == 'workflow_dispatch' && inputs.suite == 'compare-01773'
+    name: Compare ${{ matrix.source }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [baseline, candidate]
+        os: [ubuntu-24.04, windows-latest]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select Rust sources with the same CI harness and lockfiles
+        shell: bash
+        env:
+          BASELINE: 58a34cdec07973026e933ce8ee6d436df11d22b9
+          SOURCE: ${{ matrix.source }}
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$BASELINE" HEAD
+          git diff --name-only "$BASELINE" HEAD -- codex-rs
+          if [[ "$SOURCE" == baseline ]]; then
+            git restore --source="$BASELINE" --worktree -- codex-rs ':(exclude)codex-rs/Cargo.lock'
+            git diff --exit-code "$BASELINE" -- codex-rs ':(exclude)codex-rs/Cargo.lock'
+          fi
+      - uses: ./.github/actions/prepare-bazel-ci
+        with:
+          target: ${{ runner.os == 'Windows' && 'x86_64-pc-windows-gnullvm' || 'x86_64-unknown-linux-gnu' }}
+          cache-scope: bazel-test
+      - uses: ./.github/actions/setup-bazel-windows
+        id: windows
+        if: runner.os == 'Windows'
+        with:
+          target: x86_64-pc-windows-msvc
+      - name: Resolve app-server/exec-server compatibility releases
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          releases="$(python3 .github/scripts/resolve_exec_server_releases.py)"
+          echo "CODEX_COMPAT_RELEASES=$releases" >> "$GITHUB_ENV"
+      - name: Compare Linux network approvals
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/prepare_nextest_version.py bash .github/scripts/run-bazel-ci.sh \
+            --print-failed-test-logs -- test --jobs=3 --local_test_jobs=2 --test_env=RUST_TEST_THREADS=2 \
+            --@rules_rust//rust/settings:extra_rustc_flag=-Cdebuginfo=0 \
+            --@rules_rust//rust/settings:extra_exec_rustc_flag=-Cdebuginfo=0 \
+            --@rules_rust//rust/settings:extra_rustc_flag=-Cstrip=symbols \
+            --test_sharding_strategy=disabled --nocache_test_results --test_output=all \
+            --test_filter=user_network_approval_once_session_and_denial_semantics \
+            -- //codex-rs/core:core-all-test | tee "$RUNNER_TEMP/network.log"
+          for variant in canonical legacy proxy; do
+            grep -F "user_network_approval_once_session_and_denial_semantics::${variant}_requirements ... ok" "$RUNNER_TEMP/network.log"
+          done
+      - name: Compare Windows release-mode prompt prefix compilation
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          ./.github/scripts/run-bazel-ci.sh --windows-cross-compile --print-failed-action-summary -- \
+            build --compilation_mode=fastbuild \
+            --@rules_rust//rust/settings:extra_rustc_flag=-Cdebug-assertions=no \
+            --@rules_rust//rust/settings:extra_exec_rustc_flag=-Cdebug-assertions=no \
+            -- //codex-rs/app-server:app-server-prompt_prefix-test
+      - name: Compare Windows sandbox tests
+        if: "!cancelled() && steps.windows.outcome == 'success'"
+        shell: bash
+        run: |
+          git_bash="$(cygpath -am /usr/bin/bash.exe)"
+          MSYS2_ARG_CONV_EXCL='*' python .github/scripts/prepare_nextest_version.py "$git_bash" .github/scripts/run-bazel-ci.sh \
+            --windows-cross-compile --print-failed-test-logs -- test --nocache_test_results \
+            --local_test_jobs=2 --test_env=RUST_TEST_THREADS=1 -- //codex-rs/windows-sandbox-rs:windows-sandbox-rs-unit-tests
+
   plan:
+    if: inputs.suite != 'compare-01773'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -104,7 +192,7 @@ jobs:
 
       - name: Run selected Bazel tests
         env:
-          DRAFT_TARGETS: ${{ needs.plan.outputs.targets }}
+          PR_TARGETS: ${{ needs.plan.outputs.targets }}
           MACOS_SHARD: ${{ matrix.shard }}
         shell: bash
         run: |
@@ -132,8 +220,8 @@ jobs:
             while IFS= read -r label; do
               bazel_targets+=("$label")
             done <<< "$selected"
-          elif [[ "$DRAFT_TARGETS" != '[]' ]]; then
-            selected="$(jq -er '.[]' <<< "$DRAFT_TARGETS")"
+          elif [[ "$PR_TARGETS" != '[]' ]]; then
+            selected="$(jq -er '.[]' <<< "$PR_TARGETS")"
             mapfile -t bazel_targets <<< "$selected"
           fi
 
@@ -328,7 +416,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.suite != 'compare-01773')
     timeout-minutes: 360
     runs-on: windows-latest
     name: Bazel test on windows-latest for x86_64-pc-windows-msvc (native main)
