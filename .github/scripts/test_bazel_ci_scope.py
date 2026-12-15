@@ -46,7 +46,13 @@ class BazelScopeTest(unittest.TestCase):
         self.assertEqual(
             select_jobs(None, draft=False),
             {
-                "tests": [MAC, INTEL, LINUX, MUSL],
+                "tests": [
+                    MAC,
+                    {**INTEL, "shard": 1},
+                    {**INTEL, "shard": 2},
+                    LINUX,
+                    MUSL,
+                ],
                 "lint": [MAC, LINUX, WINDOWS],
                 "windows": True,
                 "release": True,
@@ -80,7 +86,7 @@ class BazelScopeTest(unittest.TestCase):
         self.assertEqual(
             select_jobs(paths, draft=False),
             {
-                "tests": [MAC, INTEL, LINUX],
+                "tests": [MAC, {**INTEL, "shard": 1}, {**INTEL, "shard": 2}, LINUX],
                 "lint": [MAC, LINUX, WINDOWS],
                 "windows": True,
                 "release": False,

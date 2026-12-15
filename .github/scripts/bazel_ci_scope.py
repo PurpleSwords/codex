@@ -37,7 +37,7 @@ def select_jobs(paths: list[str] | None, *, draft: bool) -> dict:
         mac |= any(token in path for token in ("macos", "darwin", "seatbelt"))
         musl |= "musl" in path or "linux-sandbox" in path
 
-    tests = [MAC, INTEL] if full or mac else []
+    tests = [MAC, {**INTEL, "shard": 1}, {**INTEL, "shard": 2}] if full or mac else []
     lint = [MAC] if full or mac else []
     if full or linux:
         tests.append(LINUX)

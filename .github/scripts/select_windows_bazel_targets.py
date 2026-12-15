@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-"""Assign Windows Bazel test targets using checked-in duration estimates."""
+"""Assign Bazel test targets using checked-in Windows duration estimates."""
 
 import argparse
 import sys
@@ -65,6 +65,11 @@ def main() -> None:
     parser.add_argument("--shard", required=True, type=int)
     parser.add_argument("--shard-count", required=True, type=int)
     parser.add_argument(
+        "--native-labels",
+        action="store_true",
+        help="apply Windows cross-test weights to their native counterparts instead",
+    )
+    parser.add_argument(
         "--durations",
         type=Path,
         default=DURATIONS_PATH,
@@ -76,6 +81,12 @@ def main() -> None:
 
     try:
         durations = read_durations(args.durations)
+        if args.native_labels:
+            for target in list(durations):
+                if target.endswith("-windows-cross"):
+                    durations.setdefault(
+                        target.removesuffix("-windows-cross"), durations.pop(target)
+                    )
         targets = sys.stdin.read().splitlines()
         assignments, loads = assign_targets(targets, durations, args.shard_count)
     except (OSError, ValueError) as error:
@@ -89,7 +100,7 @@ def main() -> None:
 
     target_set = set(targets)
     print(
-        f"Windows Bazel shards: targets={[len(assignment) for assignment in assignments]}, "
+        f"Bazel shards: targets={[len(assignment) for assignment in assignments]}, "
         f"estimated test-seconds={loads}, default weights={len(target_set - durations.keys())}, "
         f"unused weights={len(durations.keys() - target_set)}. "
         f"Selected shard {args.shard}/{args.shard_count}.",
