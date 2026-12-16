@@ -72,7 +72,7 @@ jobs:
       name: bazel
       deployment: false
     # Linux releases also build the native voice runtime in this job.
-    timeout-minutes: 120
+    timeout-minutes: 360
     permissions:
       contents: read
       id-token: write
@@ -284,6 +284,7 @@ jobs:
         with:
           target: ${{ matrix.target }}
           cache-scope: bazel-release-${{ matrix.bundle }}
+          use-cache: "false"
 
       - name: Build Bazel release binaries and symbols
         if: ${{ matrix.build-system == 'bazel' }}
@@ -606,7 +607,7 @@ jobs:
     environment:
       name: bazel
       deployment: false
-    timeout-minutes: 120
+    timeout-minutes: 360
     permissions:
       contents: read
       id-token: write
@@ -632,6 +633,7 @@ jobs:
         with:
           target: ${{ matrix.target }}
           cache-scope: bazel-release-primary
+          use-cache: "false"
       - name: Build matching helper and native runtime
         shell: bash
         env:

@@ -94,6 +94,38 @@ class SelectWindowsBazelTargetsTest(unittest.TestCase):
                     )
                     self.assertIn(b"default weights=1", result.stderr)
 
+    def test_native_shards_balance_cross_weights_without_rewriting_labels(self) -> None:
+        script = DURATIONS_PATH.with_name("select_windows_bazel_targets.py")
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "durations.tsv"
+            path.write_text(
+                "//test:c-windows-cross\t9\n//test:b\t5\n", encoding="utf-8"
+            )
+            targets = ["//test:a", "//test:b", "//test:c", "//test:c-windows-cross"]
+            shards = []
+            for shard in (1, 2):
+                result = subprocess.run(
+                    [
+                        sys.executable,
+                        str(script),
+                        "--native-labels",
+                        "--durations",
+                        str(path),
+                        "--shard-count",
+                        "2",
+                        "--shard",
+                        str(shard),
+                    ],
+                    input="\n".join(targets),
+                    text=True,
+                    capture_output=True,
+                    check=True,
+                )
+                shards.append(result.stdout.splitlines())
+            self.assertEqual(
+                shards, [["//test:c"], [targets[0], targets[1], targets[3]]]
+            )
+
     def test_cli_uses_only_the_requested_duration_file(self) -> None:
         script = DURATIONS_PATH.with_name("select_windows_bazel_targets.py").resolve()
         with tempfile.TemporaryDirectory() as temp_dir:

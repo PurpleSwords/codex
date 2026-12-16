@@ -7,6 +7,13 @@ codex_rust_crate(
     crate_srcs = glob(["src/**/*.rs"]) + [
         "//codex-rs/ext/guardian-v2:src/sync_reviewer/reviewer_config.rs",
     ],
+    exclusive_linux_cases = {
+        "core-all-test": [
+            "suite::network_approval::user_network_approval_once_session_and_denial_semantics::canonical_requirements",
+            "suite::network_approval::user_network_approval_once_session_and_denial_semantics::legacy_requirements",
+            "suite::network_approval::user_network_approval_once_session_and_denial_semantics::proxy_requirements",
+        ],
+    },
     extra_binaries = [
         "//codex-rs/bwrap:bwrap",
         "//codex-rs/code-mode-host:codex-code-mode-host",

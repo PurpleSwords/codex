@@ -1364,7 +1364,12 @@ async fn user_network_approval_once_session_and_denial_semantics(
         anyhow::Ok(())
     })
     .await
-    .context("matching executions did not finish while port 81 was pending")??;
+    .unwrap_or_else(|error| {
+        panic!(
+            "{requirements_table}: matching executions timed out while port 81 was pending: {error}; pending={pending:?}, granted_for_session={granted_for_session}"
+        )
+    })
+    .unwrap_or_else(|error| panic!("{requirements_table}: processing network approvals: {error:#}"));
     assert!(granted_for_session);
     test.codex
         .submit(Op::ExecApproval {
@@ -3544,8 +3549,13 @@ async fn start_concurrent_network_requests(
     })
     .await;
     // Every matching execution has joined its endpoint queue before the first decision.
-    for _ in ports.len()..requests.len() {
-        queued.next().await?;
+    let expected = requests.len() - ports.len();
+    for received in 0..expected {
+        queued.next().await.unwrap_or_else(|error| {
+            panic!(
+                "waiting for queued network approvals: received {received}/{expected}: {error:#}"
+            )
+        });
     }
     Ok((test, responses, prompts))
 }

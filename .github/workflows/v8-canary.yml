@@ -6,7 +6,8 @@ name: v8-canary
 # unrelated events run only the cheap metadata job below.
 on:
   workflow_call:
-  pull_request: {}
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 concurrency:
@@ -52,6 +53,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           EVENT_NAME: ${{ github.event_name }}
+          DRAFT: ${{ github.event.pull_request.draft }}
           HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         shell: bash
         run: |
@@ -62,7 +64,11 @@ jobs:
           if [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
             output="$(python3 .github/scripts/v8_canary_changes.py --force)"
           else
-            output="$(python3 .github/scripts/v8_canary_changes.py \
+            args=()
+            if [[ "$EVENT_NAME" == pull_request && "$DRAFT" == true ]]; then
+              args+=(--draft)
+            fi
+            output="$(python3 .github/scripts/v8_canary_changes.py "${args[@]}" \
               --base "${BASE_SHA}" \
               --head "${HEAD_SHA}")"
           fi
@@ -90,6 +96,30 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - runner: macos-15-intel
+            bazel_config: ci-macos
+            platform: macos_amd64
+            sandbox: false
+            target: x86_64-apple-darwin
+            variant: release
+          - runner: macos-15-intel
+            bazel_config: ci-macos
+            platform: macos_amd64
+            sandbox: true
+            target: x86_64-apple-darwin
+            variant: ptrcomp-sandbox
+          - runner: macos-15
+            bazel_config: ci-macos
+            platform: macos_arm64
+            sandbox: false
+            target: aarch64-apple-darwin
+            variant: release
+          - runner: macos-15
+            bazel_config: ci-macos
+            platform: macos_arm64
+            sandbox: true
+            target: aarch64-apple-darwin
+            variant: ptrcomp-sandbox
           - runner: ubuntu-24.04
             bazel_config: ci-v8
             platform: linux_amd64
@@ -113,30 +143,6 @@ jobs:
             platform: linux_arm64
             sandbox: true
             target: aarch64-unknown-linux-gnu
-            variant: ptrcomp-sandbox
-          - runner: macos-15-intel
-            bazel_config: ci-macos
-            platform: macos_amd64
-            sandbox: false
-            target: x86_64-apple-darwin
-            variant: release
-          - runner: macos-15-intel
-            bazel_config: ci-macos
-            platform: macos_amd64
-            sandbox: true
-            target: x86_64-apple-darwin
-            variant: ptrcomp-sandbox
-          - runner: macos-15-xlarge
-            bazel_config: ci-macos
-            platform: macos_arm64
-            sandbox: false
-            target: aarch64-apple-darwin
-            variant: release
-          - runner: macos-15-xlarge
-            bazel_config: ci-macos
-            platform: macos_arm64
-            sandbox: true
-            target: aarch64-apple-darwin
             variant: ptrcomp-sandbox
           - runner: ubuntu-24.04
             bazel_config: ci-v8
@@ -337,8 +343,11 @@ jobs:
           set -euo pipefail
           # Upstream skips this submodule and downloads the pinned archive in CI.
           mkdir -p tools/win
-          curl -fL https://chromium.googlesource.com/chromium/src/tools/win/+archive/faefd1b6fa9eeb033ad6fe60368ccb9bf908cbd0.tar.gz |
-            tar -xz -C tools/win
+          archive="$(mktemp)"
+          trap 'rm -f "$archive"' EXIT
+          curl -fL --retry 5 --retry-max-time 300 --connect-timeout 30 --max-time 120 \
+            -o "$archive" https://chromium.googlesource.com/chromium/src/tools/win/+archive/faefd1b6fa9eeb033ad6fe60368ccb9bf908cbd0.tar.gz
+          tar -xzf "$archive" -C tools/win
 
       - name: Set up Python
         uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6

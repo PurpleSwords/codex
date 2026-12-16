@@ -1,0 +1,59 @@
+name: Advisory argument comment lint
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "codex-rs/**"
+      - "tools/argument-comment-lint/**"
+      - ".github/**"
+      - justfile
+      - defs.bzl
+      - workspace_root_test_launcher.sh.tpl
+      - workspace_root_test_launcher.bat.tpl
+
+concurrency:
+  group: advisory-argument-lint-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CODEX_BAZEL_GCS_BUCKET: ${{ secrets.CODEX_BAZEL_GCS_BUCKET }}
+  CODEX_BAZEL_GCS_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.CODEX_BAZEL_GCS_WORKLOAD_IDENTITY_PROVIDER }}
+
+jobs:
+  argument_comment_lint_prebuilt:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    permissions:
+      contents: read
+      id-token: write
+    name: Argument comment lint - ${{ matrix.name }}
+    # Keep this Bazel job advisory until the public build and cache rollout is verified.
+    continue-on-error: true
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 360
+    environment:
+      name: bazel
+      deployment: false
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            runner: macos-15
+          - name: Linux
+            runner: ubuntu-24.04
+          - name: Windows
+            runner: windows-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Run argument comment lint on codex-rs via Bazel
+        uses: ./.github/actions/run-argument-comment-lint
+        with:
+          target: ${{ runner.os }}
+
+      - name: Check for a clean worktree
+        if: always() && !cancelled()
+        uses: ./.github/actions/check-clean-worktree
