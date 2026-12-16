@@ -20,6 +20,7 @@ pub(crate) enum CatalogSelection {
 /// Keep the models and the decision that selected them in the same snapshot.
 pub(crate) struct SelectedCatalog<'a> {
     pub selection: CatalogSelection,
+    pub original: &'a [ModelInfo],
     pub models: Cow<'a, [ModelInfo]>,
 }
 
@@ -59,6 +60,11 @@ impl CatalogState {
     }
 
     pub fn model_origin(&self, selected: &SelectedCatalog<'_>, slug: &str) -> ModelOrigin {
+        if matches!(selected.models, Cow::Owned(_))
+            && !selected.original.iter().any(|model| model.slug == slug)
+        {
+            return ModelOrigin::ExplicitConfig;
+        }
         if selected.selection == CatalogSelection::CurrentSnapshot
             && self.provider_model_ids.contains(slug)
         {

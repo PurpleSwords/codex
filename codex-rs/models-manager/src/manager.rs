@@ -9,6 +9,7 @@ use crate::catalog::ModelOrigin;
 use crate::catalog::SelectedCatalog;
 use crate::collaboration_mode_presets::builtin_collaboration_mode_presets;
 use crate::config::ModelsManagerConfig;
+use crate::extensions::Extensions;
 use crate::lookup::CatalogLookupPurpose;
 use crate::lookup::LookupOutcome;
 use crate::lookup::Resolution;
@@ -392,6 +393,7 @@ impl CatalogSource {
 #[derive(Clone, Debug, Default)]
 pub struct ModelCatalogSettings {
     cache: Option<Arc<dyn ModelsCache>>,
+    extensions: Option<Arc<Extensions>>,
     pub api_key_model_discovery_default: bool,
     pub skip_bundled_seed: bool,
     // Before the host publishes a live change, each thread uses its configured default.
@@ -400,10 +402,14 @@ pub struct ModelCatalogSettings {
 
 impl ModelCatalogSettings {
     pub fn disk(codex_home: PathBuf) -> Self {
-        Self::with_cache(Arc::new(FileModelsCache::new(
-            codex_home.join(MODEL_CACHE_FILE),
-            DEFAULT_MODEL_CACHE_TTL,
-        )))
+        Self {
+            extensions: Extensions::load(&codex_home).map(Arc::new),
+            cache: Some(Arc::new(FileModelsCache::new(
+                codex_home.join(MODEL_CACHE_FILE),
+                DEFAULT_MODEL_CACHE_TTL,
+            ))),
+            ..Self::default()
+        }
     }
 
     pub fn with_cache(cache: Arc<dyn ModelsCache>) -> Self {
@@ -526,6 +532,15 @@ impl OpenAiModelsManager {
 }
 
 impl StaticModelsManager {
+    pub fn with_local_extensions(mut self, settings: &ModelCatalogSettings) -> Self {
+        if let Some(extensions) = &settings.extensions
+            && let Cow::Owned(models) = extensions.overlay(&self.remote_models)
+        {
+            self.remote_models = models;
+        }
+        self
+    }
+
     /// Construct a static model manager with the source of its supplied catalog.
     pub fn new(
         auth_manager: Option<Arc<AuthManager>>,
@@ -813,7 +828,11 @@ impl OpenAiModelsManager {
         };
         SelectedCatalog {
             selection,
-            models: Cow::Borrowed(models),
+            models: match &self.settings.extensions {
+                Some(extensions) => extensions.overlay(models),
+                None => Cow::Borrowed(models),
+            },
+            original: models,
         }
     }
 
