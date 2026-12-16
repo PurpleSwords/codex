@@ -194,6 +194,7 @@ jobs:
         env:
           PR_TARGETS: ${{ needs.plan.outputs.targets }}
           MACOS_SHARD: ${{ matrix.shard }}
+          BAZEL_TARGET: ${{ matrix.target }}
         shell: bash
         run: |
           set -euo pipefail
@@ -250,12 +251,23 @@ jobs:
               bazel_test_args+=(--@rules_rust//rust/settings:extra_rustc_flag=-Cstrip=symbols)
             fi
           fi
-          python3 .github/scripts/prepare_nextest_version.py bash .github/scripts/run-bazel-ci.sh \
-            "${bazel_wrapper_args[@]}" \
-            -- \
-            "${bazel_test_args[@]}" \
-            -- \
-            "${bazel_targets[@]}"
+          run_tests() {
+            python3 .github/scripts/prepare_nextest_version.py bash .github/scripts/run-bazel-ci.sh \
+              "${bazel_wrapper_args[@]}" -- "${bazel_test_args[@]}" -- "$@"
+          }
+          if [[ "$BAZEL_TARGET" == x86_64-unknown-linux-gnu ]]; then
+            for target in "${bazel_targets[@]}"; do
+              if [[ "$target" == //... || "$target" == //codex-rs/core/... ]]; then
+                approvals=//codex-rs/core:core-all-test-linux-exclusive
+                echo "::group::Check Linux network approvals before the remaining tests"
+                run_tests "$approvals"
+                echo "::endgroup::"
+                bazel_targets+=("-$approvals")
+                break
+              fi
+            done
+          fi
+          run_tests "${bazel_targets[@]}"
 
       - name: Report remaining test disk space
         if: always() && runner.environment == 'github-hosted'
