@@ -261,8 +261,15 @@ async fn interactive_startup_honors_codex_home_symlink_opt_out() -> Result<()> {
 fn default_owned_screen_entry_paints_before_sync_ends_and_exit_clears_inline_draft() -> Result<()> {
     let repo_root = codex_utils_cargo_bin::repo_root()?;
     let codex_home = tempfile::tempdir()?;
-    write_test_config(codex_home.path(), &repo_root)?;
-    let mut terminal = PtyCodex::start(&repo_root, codex_home, &[])?;
+    write_test_config_with_bundled_models(codex_home.path(), &repo_root)?;
+    let mut terminal = PtyCodex::start(
+        &repo_root,
+        codex_home,
+        &[
+            "-c",
+            "tui.status_line=['thread-id', 'run-state', 'model-with-reasoning']",
+        ],
+    )?;
     terminal.wait_for_startup()?;
     let deadline = Instant::now() + STARTUP_TIMEOUT;
     while !terminal.parser.screen().alternate_screen() && Instant::now() < deadline {
@@ -324,6 +331,7 @@ fn default_owned_screen_entry_paints_before_sync_ends_and_exit_clears_inline_dra
         (1, (u16::try_from(composer_row)?, 2), false),
         "first owned-screen frame must contain one composer with its visible cursor"
     );
+    terminal.wait_for_screen(" · Ready")?;
     terminal.write_input(b"\x1b[99;5u")?;
     check_exit_reports(&mut terminal, b"\x1b[c", b"\x1b[?1;2c")
 }
@@ -429,6 +437,41 @@ pub(super) struct PtyCodex {
 }
 
 impl PtyCodex {
+    pub(super) fn start_with_daemon(
+        repo_root: &Path,
+        codex_home: TempDir,
+        extra_args: &[&str],
+    ) -> Result<Self> {
+        let codex = codex_utils_cargo_bin::cargo_bin("codex-tui")
+            .or_else(|_| codex_utils_cargo_bin::cargo_bin("codex"))?;
+        Self::start_daemon_client(&codex, repo_root, codex_home, extra_args)
+    }
+
+    pub(super) fn start_cli_with_daemon(
+        repo_root: &Path,
+        codex_home: TempDir,
+        extra_args: &[&str],
+    ) -> Result<Self> {
+        let codex = codex_utils_cargo_bin::cargo_bin("codex")
+            .context("build codex-cli and set CARGO_BIN_EXE_codex to its executable")?;
+        Self::start_daemon_client(&codex, repo_root, codex_home, extra_args)
+    }
+
+    fn start_daemon_client(
+        codex: &Path,
+        repo_root: &Path,
+        codex_home: TempDir,
+        extra_args: &[&str],
+    ) -> Result<Self> {
+        let mut command = Command::new(codex);
+        command
+            .env("TERM_PROGRAM", "kitty")
+            .env("CODEX_FORK_USE_DAEMON", "1");
+        Self::start_command(
+            command, repo_root, codex_home, extra_args, /*editor*/ None,
+        )
+    }
+
     pub(super) fn start(
         repo_root: &Path,
         codex_home: TempDir,
@@ -821,7 +864,12 @@ fn ctrl_c_exits_startup_directory_trust() -> Result<()> {
 
 #[test]
 fn no_daemon_skips_startup_and_discovery() -> Result<()> {
-    for running in [false, true] {
+    for (running, args) in [
+        (false, &[][..]),
+        (true, &[][..]),
+        (false, &["--no-daemon"][..]),
+        (true, &["--no-daemon"][..]),
+    ] {
         let workspace = tempfile::tempdir()?;
         let home = tempfile::tempdir()?;
         write_test_config_with_bundled_models(home.path(), workspace.path())?;
@@ -843,7 +891,17 @@ fn no_daemon_skips_startup_and_discovery() -> Result<()> {
         } else {
             None
         };
-        let mut terminal = PtyCodex::start(workspace.path(), home, &["--no-daemon"])?;
+        let codex = codex_utils_cargo_bin::cargo_bin("codex-tui")
+            .or_else(|_| codex_utils_cargo_bin::cargo_bin("codex"))?;
+        let mut command = Command::new(codex);
+        command.env("TERM_PROGRAM", "kitty");
+        if args.is_empty() {
+            command.env_remove("CODEX_FORK_USE_DAEMON");
+        } else {
+            command.env("CODEX_FORK_USE_DAEMON", "1");
+        }
+        let mut terminal =
+            PtyCodex::start_command(command, workspace.path(), home, args, /*editor*/ None)?;
         terminal.wait_for_startup()?;
         // Wait for the thread ID beside Ready so attachment cannot dismiss /status.
         terminal.wait_for_screen(" · Ready")?;
@@ -907,7 +965,7 @@ fn auto_daemon_start_failure_exits_with_manual_fallback_hint() -> Result<()> {
     )?;
     // An incomplete selected package must fail without installing a replacement.
     std::fs::create_dir_all(home.path().join("packages/app-server-daemon/current"))?;
-    let mut terminal = PtyCodex::start(
+    let mut terminal = PtyCodex::start_with_daemon(
         workspace.path(),
         home,
         &[

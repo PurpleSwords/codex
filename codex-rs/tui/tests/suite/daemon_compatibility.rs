@@ -127,7 +127,7 @@ impl FeatureOverride {
             Ok::<_, anyhow::Error>(listener.into_std()?)
         });
         let feature = format!("features.api_key_model_discovery={enabled}");
-        let mut terminal = PtyCodex::start(&cwd, home, &["-c", &feature])?;
+        let mut terminal = PtyCodex::start_with_daemon(&cwd, home, &["-c", &feature])?;
         terminal.wait_for_screen("Background server has incompatible feature settings")?;
         let listener = tokio::time::timeout(std::time::Duration::from_secs(/*secs*/ 5), server)
             .await
@@ -219,7 +219,7 @@ async fn approval_preset_is_scoped_to_the_initial_thread() -> Result<()> {
             /*git_info*/ None,
         )?;
         let (mut daemon, _) = super::unix_daemon::start(home.path(), &[]).await?;
-        let mut terminal = PtyCodex::start_cli(&cwd, home, args)?;
+        let mut terminal = PtyCodex::start_cli_with_daemon(&cwd, home, args)?;
         // The trailing separator appears once the initial thread is attached.
         terminal.wait_for_screen("Approve for me ·")?;
         terminal.write_input(b"\x1b[200~/status\x1b[201~\r")?;

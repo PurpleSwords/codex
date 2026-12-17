@@ -22,6 +22,17 @@ pub(super) const OSS_ENDPOINT_EXCLUSION: &str = "--oss with CODEX_OSS_BASE_URL o
 pub(super) const CUSTOM_OSS_PROVIDER_EXCLUSION: &str = "--oss with a custom provider";
 pub(super) const GATEWAY_SIGN_IN_EXCLUSION: &str = "custom provider or gateway sign-in";
 
+pub(super) fn use_embedded_by_default(
+    cli: &Cli,
+    endpoint: Option<&RemoteAppServerEndpoint>,
+    use_shared_server: Option<&std::ffi::OsStr>,
+) -> bool {
+    endpoint.is_none()
+        && !cli.cloud.enabled
+        && !cli.agents_overview
+        && use_shared_server != Some(std::ffi::OsStr::new("1"))
+}
+
 pub(super) fn is_builtin_oss_provider(provider: &str) -> bool {
     matches!(
         provider,

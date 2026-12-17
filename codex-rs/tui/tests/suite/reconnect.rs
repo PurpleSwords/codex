@@ -203,7 +203,7 @@ async fn automatic_reconnect_restores_draft_and_routes_new_notifications() -> Re
         }
         Ok::<_, anyhow::Error>(methods)
     });
-    let mut terminal = PtyCodex::start(
+    let mut terminal = PtyCodex::start_with_daemon(
         &workspace_path,
         codex_home,
         &[
