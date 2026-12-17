@@ -236,6 +236,9 @@ pub(crate) async fn run_turn(
     prewarmed_client_session: Option<ModelClientSession>,
     cancellation_token: CancellationToken,
 ) -> CodexResult<Option<String>> {
+    sess.check_turn_route(&turn_context)
+        .await
+        .map_err(CodexErr::InvalidRequest)?;
     let model_info = turn_context.capture_current_model_info();
     if !model_info.input_modalities.contains(&InputModality::Audio)
         && input.iter().any(turn_input_has_uploaded_audio_file)
@@ -263,8 +266,14 @@ pub(crate) async fn run_turn(
     // Record results from hooks that finished after the previous turn before this turn's user prompt.
     drain_async_hook_results(&sess, &turn_context, /*before_user_prompt*/ true).await;
 
-    let mut client_session =
-        prewarmed_client_session.unwrap_or_else(|| sess.services.model_client.new_session());
+    let mut client_session = prewarmed_client_session
+        .filter(|_| {
+            turn_context
+                .extension_data
+                .get::<crate::client::ModelClient>()
+                .is_none()
+        })
+        .unwrap_or_else(|| sess.turn_model_client(&turn_context).new_session());
     let reads_host_roster = sess.host_roster_reader(&turn_context).is_some();
     // TODO(ccunningham): Pre-turn compaction runs before context updates and the
     // new user message are recorded. Estimate pending incoming items (context
@@ -1865,6 +1874,17 @@ async fn maybe_run_previous_model_inline_compact(
         turn_context.model_info().comp_hash.as_deref(),
     );
     let previous_model = previous_turn_settings.model;
+    if sess
+        .services
+        .models_manager
+        .local_model_provider(&previous_model)
+        != sess
+            .services
+            .models_manager
+            .local_model_provider(&turn_context.model_info().slug)
+    {
+        return Ok(());
+    }
     if !should_compact_for_comp_hash_change && previous_model == turn_context.model_info().slug {
         return Ok(());
     }

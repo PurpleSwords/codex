@@ -23,6 +23,22 @@ pub(crate) struct Extensions {
 }
 
 impl Extensions {
+    pub(crate) fn provider_for(&self, slug: &str) -> Result<Option<&str>, String> {
+        self.models
+            .iter()
+            .find(|entry| entry["slug"] == slug)
+            .and_then(|entry| entry.get("model_provider"))
+            .map(|value| {
+                value
+                    .as_str()
+                    .filter(|id| {
+                        !id.is_empty() && id.trim() == *id && !id.contains(char::is_control)
+                    })
+                    .ok_or_else(|| format!("invalid model_provider for `{slug}` in {FILE_NAME}"))
+            })
+            .transpose()
+    }
+
     fn parse(bytes: &[u8]) -> Result<Self, String> {
         let extensions: Self = serde_json::from_slice(bytes).map_err(|err| err.to_string())?;
         if extensions.models.len() > MAX_MODELS {
@@ -54,6 +70,7 @@ impl Extensions {
             };
             let object = value.as_object_mut().ok_or("invalid model object")?;
             object.extend(entry.clone());
+            object.remove("model_provider");
             let model: ModelInfo = serde_json::from_value(value)
                 .map_err(|err| format!("invalid metadata for `{slug}`: {err}"))?;
             if index.is_none()
