@@ -261,8 +261,15 @@ async fn interactive_startup_honors_codex_home_symlink_opt_out() -> Result<()> {
 fn default_owned_screen_entry_paints_before_sync_ends_and_exit_clears_inline_draft() -> Result<()> {
     let repo_root = codex_utils_cargo_bin::repo_root()?;
     let codex_home = tempfile::tempdir()?;
-    write_test_config(codex_home.path(), &repo_root)?;
-    let mut terminal = PtyCodex::start(&repo_root, codex_home, &[])?;
+    write_test_config_with_bundled_models(codex_home.path(), &repo_root)?;
+    let mut terminal = PtyCodex::start(
+        &repo_root,
+        codex_home,
+        &[
+            "-c",
+            "tui.status_line=['thread-id', 'run-state', 'model-with-reasoning']",
+        ],
+    )?;
     terminal.wait_for_startup()?;
     let deadline = Instant::now() + STARTUP_TIMEOUT;
     while !terminal.parser.screen().alternate_screen() && Instant::now() < deadline {
@@ -324,6 +331,7 @@ fn default_owned_screen_entry_paints_before_sync_ends_and_exit_clears_inline_dra
         (1, (u16::try_from(composer_row)?, 2), false),
         "first owned-screen frame must contain one composer with its visible cursor"
     );
+    terminal.wait_for_screen(" · Ready")?;
     terminal.write_input(b"\x1b[99;5u")?;
     check_exit_reports(&mut terminal, b"\x1b[c", b"\x1b[?1;2c")
 }
