@@ -429,6 +429,41 @@ pub(super) struct PtyCodex {
 }
 
 impl PtyCodex {
+    pub(super) fn start_with_daemon(
+        repo_root: &Path,
+        codex_home: TempDir,
+        extra_args: &[&str],
+    ) -> Result<Self> {
+        let codex = codex_utils_cargo_bin::cargo_bin("codex-tui")
+            .or_else(|_| codex_utils_cargo_bin::cargo_bin("codex"))?;
+        Self::start_daemon_client(&codex, repo_root, codex_home, extra_args)
+    }
+
+    pub(super) fn start_cli_with_daemon(
+        repo_root: &Path,
+        codex_home: TempDir,
+        extra_args: &[&str],
+    ) -> Result<Self> {
+        let codex = codex_utils_cargo_bin::cargo_bin("codex")
+            .context("build codex-cli and set CARGO_BIN_EXE_codex to its executable")?;
+        Self::start_daemon_client(&codex, repo_root, codex_home, extra_args)
+    }
+
+    fn start_daemon_client(
+        codex: &Path,
+        repo_root: &Path,
+        codex_home: TempDir,
+        extra_args: &[&str],
+    ) -> Result<Self> {
+        let mut command = Command::new(codex);
+        command
+            .env("TERM_PROGRAM", "kitty")
+            .env("CODEX_FORK_USE_DAEMON", "1");
+        Self::start_command(
+            command, repo_root, codex_home, extra_args, /*editor*/ None,
+        )
+    }
+
     pub(super) fn start(
         repo_root: &Path,
         codex_home: TempDir,
@@ -922,14 +957,7 @@ fn auto_daemon_start_failure_exits_with_manual_fallback_hint() -> Result<()> {
     )?;
     // An incomplete selected package must fail without installing a replacement.
     std::fs::create_dir_all(home.path().join("packages/app-server-daemon/current"))?;
-    let codex = codex_utils_cargo_bin::cargo_bin("codex-tui")
-        .or_else(|_| codex_utils_cargo_bin::cargo_bin("codex"))?;
-    let mut command = Command::new(codex);
-    command
-        .env("TERM_PROGRAM", "kitty")
-        .env("CODEX_FORK_USE_DAEMON", "1");
-    let mut terminal = PtyCodex::start_command(
-        command,
+    let mut terminal = PtyCodex::start_with_daemon(
         workspace.path(),
         home,
         &[
@@ -939,7 +967,6 @@ fn auto_daemon_start_failure_exits_with_manual_fallback_hint() -> Result<()> {
             "-c",
             "suppress_unstable_features_warning=true",
         ],
-        /*editor*/ None,
     )?;
     let deadline = Instant::now() + STARTUP_TIMEOUT;
     while Instant::now() < deadline {

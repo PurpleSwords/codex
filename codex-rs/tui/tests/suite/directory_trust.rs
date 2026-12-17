@@ -157,7 +157,7 @@ async fn connected_trust_cancellation_and_acceptance_control_task_creation() -> 
                 });
             }
         });
-        let mut terminal = PtyCodex::start(
+        let mut terminal = PtyCodex::start_with_daemon(
             &repo_root,
             codex_home,
             &["--no-alt-screen", "do not submit this launch prompt"],
