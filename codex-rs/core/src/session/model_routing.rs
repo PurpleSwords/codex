@@ -52,7 +52,8 @@ impl Session {
                 "Model provider `{id}` must have its own endpoint and credentials"
             ));
         }
-        let provider = codex_model_provider::create_model_provider(info.clone(), None);
+        let provider =
+            codex_model_provider::create_model_provider(info.clone(), /*auth_manager*/ None);
         if !matches!(
             provider.capabilities().remote_compaction,
             RemoteCompactionSupport::Unsupported
