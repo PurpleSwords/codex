@@ -4,6 +4,7 @@ use codex_install_context::InstallContext;
 use codex_install_context::InstallMethod;
 #[cfg(any(not(debug_assertions), test))]
 use codex_install_context::StandalonePlatform;
+use codex_install_context::distribution::Distribution;
 
 /// Update action the CLI should perform after the TUI exits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,6 +46,33 @@ impl UpdateAction {
 
     /// Returns the list of command-line arguments for invoking the update.
     pub fn command_args(self) -> (&'static str, &'static [&'static str]) {
+        self.command_args_for_distribution(Distribution::current())
+    }
+
+    fn command_args_for_distribution(
+        self,
+        distribution: Distribution,
+    ) -> (&'static str, &'static [&'static str]) {
+        if distribution == Distribution::Fork {
+            match self {
+                Self::NpmGlobalLatest => {
+                    return ("npm", &["install", "-g", "@purplesword/codex@latest"]);
+                }
+                Self::BunGlobalLatest => {
+                    return ("bun", &["install", "-g", "@purplesword/codex@latest"]);
+                }
+                Self::VitePlusGlobalLatest => {
+                    return ("vp", &["install", "-g", "@purplesword/codex@latest"]);
+                }
+                Self::PnpmGlobalLatest => {
+                    return ("pnpm", &["add", "-g", "@purplesword/codex@latest"]);
+                }
+                Self::Daemon(_)
+                | Self::BrewUpgrade
+                | Self::StandaloneUnix
+                | Self::StandaloneWindows => {}
+            }
+        }
         match self {
             UpdateAction::Daemon(source) => ("codex", source.command_args()),
             UpdateAction::NpmGlobalLatest => ("npm", &["install", "-g", "@openai/codex"]),
@@ -73,7 +101,11 @@ impl UpdateAction {
 
     /// Returns string representation of the command-line arguments for invoking the update.
     pub fn command_str(self) -> String {
-        let (command, args) = self.command_args();
+        self.command_str_for_distribution(Distribution::current())
+    }
+
+    pub(crate) fn command_str_for_distribution(self, distribution: Distribution) -> String {
+        let (command, args) = self.command_args_for_distribution(distribution);
         shlex::try_join(std::iter::once(command).chain(args.iter().copied()))
             .unwrap_or_else(|_| format!("{command} {}", args.join(" ")))
     }
@@ -81,8 +113,21 @@ impl UpdateAction {
 
 #[cfg(not(debug_assertions))]
 pub fn get_update_action() -> Option<UpdateAction> {
-    UpdateAction::from_install_context(InstallContext::current())
+    UpdateAction::from_install_context(InstallContext::current()).filter(|action| {
+        Distribution::current() == Distribution::Official
+            || matches!(
+                action,
+                UpdateAction::NpmGlobalLatest
+                    | UpdateAction::BunGlobalLatest
+                    | UpdateAction::VitePlusGlobalLatest
+                    | UpdateAction::PnpmGlobalLatest
+            )
+    })
 }
+
+#[cfg(test)]
+#[path = "update_action_fork_tests.rs"]
+mod fork_tests;
 
 #[cfg(test)]
 mod tests {

@@ -14,13 +14,18 @@ const __dirname = path.dirname(__filename);
 const require = createRequire(import.meta.url);
 const codexPackageRoot = realpathSync(path.join(__dirname, ".."));
 
+const codexPackageJson = JSON.parse(
+  readFileSync(path.join(codexPackageRoot, "package.json"), "utf8"),
+);
+const codexNpmName = codexPackageJson.name || "@openai/codex";
+
 const PLATFORM_PACKAGE_BY_TARGET = {
-  "x86_64-unknown-linux-musl": "@openai/codex-linux-x64",
-  "aarch64-unknown-linux-musl": "@openai/codex-linux-arm64",
-  "x86_64-apple-darwin": "@openai/codex-darwin-x64",
-  "aarch64-apple-darwin": "@openai/codex-darwin-arm64",
-  "x86_64-pc-windows-msvc": "@openai/codex-win32-x64",
-  "aarch64-pc-windows-msvc": "@openai/codex-win32-arm64",
+  "x86_64-unknown-linux-musl": `${codexNpmName}-linux-x64`,
+  "aarch64-unknown-linux-musl": `${codexNpmName}-linux-arm64`,
+  "x86_64-apple-darwin": `${codexNpmName}-darwin-x64`,
+  "aarch64-apple-darwin": `${codexNpmName}-darwin-arm64`,
+  "x86_64-pc-windows-msvc": `${codexNpmName}-win32-x64`,
+  "aarch64-pc-windows-msvc": `${codexNpmName}-win32-arm64`,
 };
 
 const { platform, arch } = process;
@@ -99,12 +104,12 @@ function findCodexExecutable() {
   const packageManager = detectPackageManager();
   const updateCommand =
     packageManager === "bun"
-      ? "bun install -g @openai/codex@latest"
+      ? `bun install -g ${codexNpmName}@latest`
       : packageManager === "pnpm"
-        ? "pnpm add -g @openai/codex@latest"
+        ? `pnpm add -g ${codexNpmName}@latest`
         : packageManager === "vite-plus"
-          ? "vp install -g @openai/codex@latest"
-          : "npm install -g @openai/codex@latest";
+          ? `vp install -g ${codexNpmName}@latest`
+          : `npm install -g ${codexNpmName}@latest`;
   throw new Error(
     `Missing optional dependency ${platformPackage}. Reinstall Codex: ${updateCommand}`,
   );
@@ -119,7 +124,7 @@ function isPnpmOwnedCodexInstall(nodeModulesDir) {
 
   try {
     return (
-      realpathSync(path.join(nodeModulesDir, "@openai", "codex")) ===
+      realpathSync(path.join(nodeModulesDir, codexNpmName)) ===
       codexPackageRoot
     );
   } catch {
@@ -134,9 +139,9 @@ function isVitePlusOwnedCodexInstall(packagesDir) {
 
   try {
     const metadata = JSON.parse(
-      readFileSync(path.join(packagesDir, "@openai", "codex.json"), "utf8"),
+      readFileSync(path.join(packagesDir, `${codexNpmName}.json`), "utf8"),
     );
-    if (metadata.name !== "@openai/codex") {
+    if (metadata.name !== codexNpmName) {
       return false;
     }
 
@@ -145,13 +150,13 @@ function isVitePlusOwnedCodexInstall(packagesDir) {
     // newer installs put the ID in a subdirectory of the package prefix.
     const installId = metadata.installId || "";
     const installDir = installId.startsWith("#")
-      ? path.join(packagesDir, `@openai/codex${installId}`)
-      : path.join(packagesDir, "@openai/codex", installId);
+      ? path.join(packagesDir, `${codexNpmName}${installId}`)
+      : path.join(packagesDir, codexNpmName, installId);
     for (const nodeModulesDir of [
       path.join(installDir, "lib", "node_modules"),
       path.join(installDir, "node_modules"),
     ]) {
-      const packageRoot = path.join(nodeModulesDir, "@openai", "codex");
+      const packageRoot = path.join(nodeModulesDir, codexNpmName);
       if (
         existsSync(packageRoot) &&
         realpathSync(packageRoot) === codexPackageRoot
@@ -226,7 +231,12 @@ const packageManagerEnvVar =
 const env = {
   ...process.env,
   CODEX_MANAGED_PACKAGE_ROOT: codexPackageRoot,
+  CODEX_NPM_PACKAGE_NAME: codexNpmName,
 };
+delete env.CODEX_NPM_PACKAGE_VERSION;
+if (typeof codexPackageJson.version === "string") {
+  env.CODEX_NPM_PACKAGE_VERSION = codexPackageJson.version;
+}
 delete env.CODEX_MANAGED_BY_NPM;
 delete env.CODEX_MANAGED_BY_BUN;
 delete env.CODEX_MANAGED_BY_PNPM;

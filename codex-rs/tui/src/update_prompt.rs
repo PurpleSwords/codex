@@ -23,6 +23,7 @@ use crate::tui::TuiEvent;
 use crate::update_action::UpdateAction;
 #[cfg(not(debug_assertions))]
 use crate::updates;
+use codex_install_context::distribution::Distribution;
 #[cfg(not(debug_assertions))]
 use color_eyre::Result;
 use crossterm::event::KeyCode;
@@ -40,8 +41,6 @@ use ratatui::widgets::WidgetRef;
 use ratatui::widgets::Wrap;
 #[cfg(not(debug_assertions))]
 use tokio_stream::StreamExt;
-
-const RELEASE_NOTES_URL: &str = "https://github.com/openai/codex/releases/latest";
 
 #[cfg(not(debug_assertions))]
 pub(crate) enum UpdatePromptOutcome {
@@ -131,7 +130,9 @@ impl UpdatePromptScreen {
         Self {
             request_frame,
             latest_version,
-            current_version: env!("CARGO_PKG_VERSION").to_string(),
+            current_version: Distribution::current()
+                .current_version(env!("CARGO_PKG_VERSION"))
+                .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string()),
             update_action,
             highlighted: UpdateSelection::UpdateNow,
             selection: None,
@@ -210,6 +211,7 @@ impl WidgetRef for &UpdatePromptScreen {
         Clear.render(area, buf);
         let mut column = FlexRenderable::new();
 
+        let release_notes_url = Distribution::current().release_notes_url();
         let update_command = self.update_action.command_str();
 
         column.push(/*flex*/ 1, RenderableItem::Borrowed(&""));
@@ -232,7 +234,7 @@ impl WidgetRef for &UpdatePromptScreen {
             /*flex*/ 1,
             Paragraph::new(Line::from(vec![
                 "Release notes: ".dim(),
-                RELEASE_NOTES_URL.dim().underlined(),
+                release_notes_url.dim().underlined(),
             ]))
             .wrap(Wrap { trim: false })
             .inset(Insets::vh(/*v*/ 0, /*h*/ 2)),
@@ -271,7 +273,7 @@ impl WidgetRef for &UpdatePromptScreen {
         };
         render_menu_surface(panel, buf);
         column.render(panel, buf);
-        crate::terminal_hyperlinks::mark_underlined_hyperlink(buf, area, RELEASE_NOTES_URL);
+        crate::terminal_hyperlinks::mark_underlined_hyperlink(buf, area, release_notes_url);
     }
 }
 
@@ -288,11 +290,13 @@ mod tests {
     use ratatui::widgets::FrameExt;
 
     fn new_prompt() -> UpdatePromptScreen {
-        UpdatePromptScreen::new(
+        let mut screen = UpdatePromptScreen::new(
             FrameRequester::test_dummy(),
             "9.9.9".into(),
             UpdateAction::NpmGlobalLatest,
-        )
+        );
+        screen.current_version = "0.0.0".to_string();
+        screen
     }
 
     #[test]
