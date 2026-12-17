@@ -6,6 +6,47 @@ use pretty_assertions::assert_eq;
 use tempfile::TempDir;
 
 #[test]
+fn local_launch_defaults_to_embedded_unless_a_shared_server_is_requested() {
+    use clap::Parser;
+    use std::ffi::OsStr;
+
+    let mut cli = Cli::parse_from(["codex"]);
+    let local = |cli: &Cli| {
+        daemon_startup::use_embedded_by_default(
+            cli, /*endpoint*/ None, /*use_shared_server*/ None,
+        )
+    };
+    assert!(local(&cli));
+    cli.resume_last = true;
+    assert!(local(&cli));
+    cli.resume_last = false;
+    cli.fork_picker = true;
+    assert!(local(&cli));
+    cli.fork_picker = false;
+    assert!(!daemon_startup::use_embedded_by_default(
+        &cli,
+        /*endpoint*/ None,
+        Some(OsStr::new("1"))
+    ));
+    let endpoint = RemoteAppServerEndpoint::UnixSocket {
+        socket_path: AbsolutePathBuf::from_absolute_path(
+            std::env::current_dir().unwrap().join("server.sock"),
+        )
+        .unwrap(),
+    };
+    assert!(!daemon_startup::use_embedded_by_default(
+        &cli,
+        Some(&endpoint),
+        /*use_shared_server*/ None
+    ));
+    cli.cloud.enabled = true;
+    assert!(!local(&cli));
+    cli.cloud.enabled = false;
+    cli.agents_overview = true;
+    assert!(!local(&cli));
+}
+
+#[test]
 fn feature_overrides_allow_daemon_without_allowing_arbitrary_config() {
     for (raw, eligible) in [
         ("features.app_server_websocket_compression=true", true),

@@ -332,6 +332,7 @@ model_providers.local = {{ name = "local", base_url = "{}/v1", wire_api = "respo
         home.path().display().to_string(),
     );
     env.insert("TERM".into(), "xterm-256color".into());
+    env.insert("CODEX_FORK_USE_DAEMON".into(), "1".into());
     env.remove("OSC7577_TOKEN");
     let token = "test-pane-token-0123456789";
     if matches!(command, "restore" | "resume") {

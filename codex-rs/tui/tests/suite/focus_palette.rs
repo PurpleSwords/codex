@@ -821,7 +821,12 @@ fn ctrl_c_exits_startup_directory_trust() -> Result<()> {
 
 #[test]
 fn no_daemon_skips_startup_and_discovery() -> Result<()> {
-    for running in [false, true] {
+    for (running, args) in [
+        (false, &[][..]),
+        (true, &[][..]),
+        (false, &["--no-daemon"][..]),
+        (true, &["--no-daemon"][..]),
+    ] {
         let workspace = tempfile::tempdir()?;
         let home = tempfile::tempdir()?;
         write_test_config_with_bundled_models(home.path(), workspace.path())?;
@@ -843,7 +848,17 @@ fn no_daemon_skips_startup_and_discovery() -> Result<()> {
         } else {
             None
         };
-        let mut terminal = PtyCodex::start(workspace.path(), home, &["--no-daemon"])?;
+        let codex = codex_utils_cargo_bin::cargo_bin("codex-tui")
+            .or_else(|_| codex_utils_cargo_bin::cargo_bin("codex"))?;
+        let mut command = Command::new(codex);
+        command.env("TERM_PROGRAM", "kitty");
+        if args.is_empty() {
+            command.env_remove("CODEX_FORK_USE_DAEMON");
+        } else {
+            command.env("CODEX_FORK_USE_DAEMON", "1");
+        }
+        let mut terminal =
+            PtyCodex::start_command(command, workspace.path(), home, args, /*editor*/ None)?;
         terminal.wait_for_startup()?;
         // Wait for the thread ID beside Ready so attachment cannot dismiss /status.
         terminal.wait_for_screen(" · Ready")?;
@@ -907,7 +922,14 @@ fn auto_daemon_start_failure_exits_with_manual_fallback_hint() -> Result<()> {
     )?;
     // An incomplete selected package must fail without installing a replacement.
     std::fs::create_dir_all(home.path().join("packages/app-server-daemon/current"))?;
-    let mut terminal = PtyCodex::start(
+    let codex = codex_utils_cargo_bin::cargo_bin("codex-tui")
+        .or_else(|_| codex_utils_cargo_bin::cargo_bin("codex"))?;
+    let mut command = Command::new(codex);
+    command
+        .env("TERM_PROGRAM", "kitty")
+        .env("CODEX_FORK_USE_DAEMON", "1");
+    let mut terminal = PtyCodex::start_command(
+        command,
         workspace.path(),
         home,
         &[
@@ -917,6 +939,7 @@ fn auto_daemon_start_failure_exits_with_manual_fallback_hint() -> Result<()> {
             "-c",
             "suppress_unstable_features_warning=true",
         ],
+        /*editor*/ None,
     )?;
     let deadline = Instant::now() + STARTUP_TIMEOUT;
     while Instant::now() < deadline {

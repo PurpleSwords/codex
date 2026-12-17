@@ -73,6 +73,11 @@ pub(super) async fn run_main_inner(
     };
     #[cfg(not(windows))]
     let elevated_warning: Option<&str> = None;
+    cli.no_daemon |= daemon_startup::use_embedded_by_default(
+        &cli,
+        explicit_remote_endpoint.as_ref(),
+        std::env::var_os("CODEX_FORK_USE_DAEMON").as_deref(),
+    );
     let strict_config = cli.strict_config;
     if cli.shared.worktree {
         if explicit_remote_endpoint.is_some() {
