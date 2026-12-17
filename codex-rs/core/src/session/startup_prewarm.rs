@@ -221,6 +221,15 @@ impl SessionStartupPrewarmHandle {
 
 impl Session {
     pub(crate) async fn schedule_startup_prewarm(self: &Arc<Self>, input: PrewarmInput) {
+        let configuration = self.state.lock().await.session_configuration.clone();
+        if !matches!(
+            self.services
+                .models_manager
+                .local_model_provider(configuration.step_settings.collaboration_mode.model()),
+            Ok(None)
+        ) {
+            return;
+        }
         let websocket_connect_timeout = self.provider().await.websocket_connect_timeout();
         let mut state = self.state.lock().await;
         if state.shutting_down {

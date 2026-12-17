@@ -160,6 +160,8 @@ mod mcp_user_verification;
 mod model_overrides;
 #[path = "model_provider_requirements_tests.rs"]
 mod model_provider_requirements;
+#[path = "model_provider_routing_tests.rs"]
+mod model_provider_routing;
 mod model_request;
 mod model_runtime_selectors;
 mod model_switching;
