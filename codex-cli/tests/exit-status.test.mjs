@@ -6,6 +6,7 @@ import {
   copyFile,
   mkdir,
   mkdtemp,
+  rename,
   rm,
   symlink,
   writeFile,
@@ -32,6 +33,49 @@ async function installWrapper(directory, executable) {
   await copyFile(new URL("../bin/codex.js", import.meta.url), wrapper);
   return wrapper;
 }
+
+test("the launcher resolves the installed distribution and replaces stale metadata", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "codex-npm-identity-"));
+  try {
+    const name = "@purplesword/codex";
+    const version = "0.177.3-fork.2";
+    const wrapper = await installWrapper(directory, process.execPath);
+    await writeFile(
+      path.join(directory, "package.json"),
+      JSON.stringify({ type: "module", name, version }),
+    );
+    const platform = process.platform === "android" ? "linux" : process.platform;
+    const alias = `${name}-${platform}-${process.arch}`;
+    const payload = path.join(directory, "node_modules", alias);
+    await mkdir(payload, { recursive: true });
+    await writeFile(path.join(payload, "package.json"), JSON.stringify({ name }));
+    await rename(path.join(directory, "vendor"), path.join(payload, "vendor"));
+    const result = execFileSync(
+      process.execPath,
+      [
+        wrapper,
+        "-e",
+        "console.log(JSON.stringify([process.env.CODEX_NPM_PACKAGE_NAME, process.env.CODEX_NPM_PACKAGE_VERSION]))",
+      ],
+      {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          CODEX_NPM_PACKAGE_NAME: "@openai/codex",
+          CODEX_NPM_PACKAGE_VERSION: "stale",
+        },
+      },
+    );
+    assert.deepEqual(JSON.parse(result), [name, version]);
+    await rm(payload, { recursive: true });
+    const missing = spawnSync(process.execPath, [wrapper], { encoding: "utf8" });
+    assert.notEqual(missing.status, 0);
+    assert.ok(missing.stderr.includes(`Missing optional dependency ${alias}`));
+    assert.ok(missing.stderr.includes(`${name}@latest`));
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 test(
   "Windows console SIGINT lets the child finish and report its exit code",

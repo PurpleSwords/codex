@@ -5,6 +5,7 @@ use crate::style::accent_color;
 use crate::terminal_hyperlinks::LineWrapPolicy;
 use crate::terminal_hyperlinks::remap_source_wrapped_line;
 use crate::wrapping::adaptive_wrap_line_to_width;
+use codex_install_context::distribution::Distribution;
 
 #[cfg_attr(not(test), allow(dead_code))]
 const RECAP_HEADING: &str = "Conversation recap";
@@ -12,6 +13,8 @@ const RECAP_HEADING: &str = "Conversation recap";
 #[cfg_attr(debug_assertions, allow(dead_code))]
 #[derive(Debug)]
 pub(crate) struct UpdateAvailableHistoryCell {
+    distribution: Distribution,
+    current_version: String,
     latest_version: String,
     update_action: Option<UpdateAction>,
 }
@@ -19,7 +22,26 @@ pub(crate) struct UpdateAvailableHistoryCell {
 #[cfg_attr(debug_assertions, allow(dead_code))]
 impl UpdateAvailableHistoryCell {
     pub(crate) fn new(latest_version: String, update_action: Option<UpdateAction>) -> Self {
+        let distribution = Distribution::current();
+        Self::for_distribution(
+            distribution,
+            distribution
+                .current_version(CODEX_CLI_VERSION)
+                .unwrap_or_else(|| CODEX_CLI_VERSION.to_string()),
+            latest_version,
+            update_action,
+        )
+    }
+
+    pub(super) fn for_distribution(
+        distribution: Distribution,
+        current_version: String,
+        latest_version: String,
+        update_action: Option<UpdateAction>,
+    ) -> Self {
         Self {
+            distribution,
+            current_version,
             latest_version,
             update_action,
         }
@@ -33,13 +55,16 @@ impl HistoryCell for UpdateAvailableHistoryCell {
         let update_instruction = if let Some(update_action) = self.update_action {
             line![
                 "Run ",
-                update_action.command_str().fg(accent_color()),
+                update_action
+                    .command_str_for_distribution(self.distribution)
+                    .fg(accent_color()),
                 " to update."
             ]
         } else {
             line![
                 "See ",
-                "https://github.com/openai/codex"
+                self.distribution
+                    .repository_url()
                     .fg(accent_color())
                     .underlined(),
                 " for installation options."
@@ -51,12 +76,13 @@ impl HistoryCell for UpdateAvailableHistoryCell {
                 "✨\u{200A}".bold().fg(accent_color()),
                 "Update available!".bold().fg(accent_color()),
                 " ",
-                format!("{CODEX_CLI_VERSION} -> {}", self.latest_version).bold(),
+                format!("{} -> {}", self.current_version, self.latest_version).bold(),
             ],
             update_instruction,
             "",
             "See full release notes:",
-            "https://github.com/openai/codex/releases/latest"
+            self.distribution
+                .release_notes_url()
                 .fg(accent_color())
                 .underlined(),
         ];
@@ -71,17 +97,26 @@ impl HistoryCell for UpdateAvailableHistoryCell {
 
     fn raw_lines(&self) -> Vec<Line<'static>> {
         let update_instruction = if let Some(update_action) = self.update_action {
-            format!("Run {} to update.", update_action.command_str())
+            format!(
+                "Run {} to update.",
+                update_action.command_str_for_distribution(self.distribution)
+            )
         } else {
-            "See https://github.com/openai/codex for installation options.".to_string()
+            format!(
+                "See {} for installation options.",
+                self.distribution.repository_url()
+            )
         };
         vec![
             Line::from("Update available!"),
-            Line::from(format!("{CODEX_CLI_VERSION} -> {}", self.latest_version)),
+            Line::from(format!(
+                "{} -> {}",
+                self.current_version, self.latest_version
+            )),
             Line::from(update_instruction),
             Line::from(""),
             Line::from("See full release notes:"),
-            Line::from("https://github.com/openai/codex/releases/latest"),
+            Line::from(self.distribution.release_notes_url()),
         ]
     }
 
@@ -93,6 +128,11 @@ impl HistoryCell for UpdateAvailableHistoryCell {
         self.display_hyperlink_lines(width)
     }
 }
+
+#[cfg(test)]
+#[path = "notices_fork_tests.rs"]
+mod fork_tests;
+
 pub(crate) fn new_warning_event(message: String) -> WarningHistoryCell {
     let style = crate::style::status_style(crate::style::StatusTone::Attention);
     WarningHistoryCell {
