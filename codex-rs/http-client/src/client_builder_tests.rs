@@ -1,4 +1,7 @@
 use super::*;
+
+#[path = "client_builder_alpn_tests.rs"]
+mod alpn_tests;
 use http::HeaderValue;
 use std::io::Read;
 use std::io::Write;
