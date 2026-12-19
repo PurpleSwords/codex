@@ -2,6 +2,7 @@ pub mod cache;
 mod catalog;
 pub mod collaboration_mode_presets;
 pub(crate) mod config;
+mod extensions;
 mod lookup;
 pub mod manager;
 pub mod model_info;
