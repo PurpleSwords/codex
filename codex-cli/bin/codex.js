@@ -242,6 +242,11 @@ delete env.CODEX_MANAGED_BY_BUN;
 delete env.CODEX_MANAGED_BY_PNPM;
 delete env.CODEX_MANAGED_BY_VITE_PLUS;
 env[packageManagerEnvVar] = "1";
+if (codexNpmName === "@purplesword/codex") {
+  env.CODEX_GITHUB_REPOSITORY = "PurpleSwords/codex";
+} else {
+  delete env.CODEX_GITHUB_REPOSITORY;
+}
 
 // Replace Node so the native binary receives signals and exits directly.
 // Node exposes execve on Windows too, but calling it there is unsupported.
