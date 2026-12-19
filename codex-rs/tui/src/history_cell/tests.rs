@@ -1221,10 +1221,18 @@ fn web_search_history_cell_snapshot() {
     insta::assert_snapshot!(rendered);
 }
 
+fn official_update_notice(action: UpdateAction) -> UpdateAvailableHistoryCell {
+    UpdateAvailableHistoryCell::for_distribution(
+        codex_install_context::distribution::Distribution::Official,
+        "0.0.0".to_string(),
+        "9.9.9".to_string(),
+        Some(action),
+    )
+}
+
 #[test]
 fn standalone_unix_update_available_history_cell_snapshot() {
-    let cell =
-        UpdateAvailableHistoryCell::new("9.9.9".to_string(), Some(UpdateAction::StandaloneUnix));
+    let cell = official_update_notice(UpdateAction::StandaloneUnix);
     let rendered = render_lines(&cell.display_lines(/*width*/ 110)).join("\n");
 
     insta::assert_snapshot!(rendered);
@@ -1232,8 +1240,7 @@ fn standalone_unix_update_available_history_cell_snapshot() {
 
 #[test]
 fn standalone_windows_update_available_history_cell_snapshot() {
-    let cell =
-        UpdateAvailableHistoryCell::new("9.9.9".to_string(), Some(UpdateAction::StandaloneWindows));
+    let cell = official_update_notice(UpdateAction::StandaloneWindows);
     let rendered = render_lines(&cell.display_lines(/*width*/ 110)).join("\n");
 
     insta::assert_snapshot!(rendered);
@@ -1241,8 +1248,7 @@ fn standalone_windows_update_available_history_cell_snapshot() {
 
 #[test]
 fn pnpm_update_available_history_cell_snapshot() {
-    let cell =
-        UpdateAvailableHistoryCell::new("9.9.9".to_string(), Some(UpdateAction::PnpmGlobalLatest));
+    let cell = official_update_notice(UpdateAction::PnpmGlobalLatest);
     let rendered = render_lines(&cell.display_lines(/*width*/ 110)).join("\n");
 
     insta::assert_snapshot!(rendered);
