@@ -8,7 +8,8 @@ use crate::agent::child_config::build_agent_resume_config;
 use crate::agent::helper_daybreak;
 use crate::agent::history::load_agent_model_context;
 use crate::agent::history::prepare_forked_history;
-use crate::agent::role::apply_role_to_config;
+use crate::agent::role::RoleProvider;
+use crate::agent::role::apply_role_with_provider;
 use crate::agent::types::AgentMetadata;
 use crate::agent::types::LiveAgent;
 use crate::agent::types::SpawnAgentOptions;
@@ -411,9 +412,13 @@ impl LocalAgentControl {
                 ),
             };
 
-            apply_role_to_config(&mut config, Some(&role_name))
-                .await
-                .map_err(CodexErr::InvalidRequest)?;
+            apply_role_with_provider(
+                &mut config,
+                Some(&role_name),
+                RoleProvider::Stored(&stored_model_provider),
+            )
+            .await
+            .map_err(CodexErr::InvalidRequest)?;
             config
                 .permissions
                 .approval_policy

@@ -34,6 +34,7 @@ const AGENT_TYPE_UNAVAILABLE_ERROR: &str = "agent type is currently not availabl
 struct AgentRoleOverrides {
     developer_instructions: Option<String>,
     model: Option<String>,
+    model_provider: Option<String>,
     model_reasoning_effort: Option<ReasoningEffort>,
     model_reasoning_summary: Option<ReasoningSummary>,
     model_verbosity: Option<Verbosity>,
@@ -44,10 +45,23 @@ struct AgentRoleOverrides {
     skills: Option<SkillsConfig>,
 }
 
+pub(crate) enum RoleProvider<'a> {
+    FromRole,
+    Stored(&'a str),
+}
+
 /// Applies typed role overrides to the existing parent-derived configuration.
 pub(crate) async fn apply_role_to_config(
     config: &mut Config,
     role_name: Option<&str>,
+) -> Result<(), String> {
+    apply_role_with_provider(config, role_name, RoleProvider::FromRole).await
+}
+
+pub(crate) async fn apply_role_with_provider(
+    config: &mut Config,
+    role_name: Option<&str>,
+    provider: RoleProvider<'_>,
 ) -> Result<(), String> {
     let role_name = role_name.unwrap_or(DEFAULT_ROLE_NAME);
 
@@ -55,7 +69,7 @@ pub(crate) async fn apply_role_to_config(
         .cloned()
         .ok_or_else(|| format!("unknown agent_type '{role_name}'"))?;
 
-    apply_role_to_config_inner(config, role_name, &role)
+    apply_role_to_config_inner(config, role_name, &role, provider)
         .await
         .map_err(|err| {
             tracing::warn!("failed to apply role to config: {err}");
@@ -67,6 +81,7 @@ async fn apply_role_to_config_inner(
     config: &mut Config,
     role_name: &str,
     role: &AgentRoleConfig,
+    provider: RoleProvider<'_>,
 ) -> anyhow::Result<()> {
     let is_built_in = !config.agent_roles.contains_key(role_name);
     let Some(config_file) = role.config_file.as_ref() else {
@@ -74,9 +89,20 @@ async fn apply_role_to_config_inner(
     };
     let role_layer_toml = load_role_layer_toml(config, config_file, is_built_in, role_name).await?;
     let role_config = deserialize_config_toml_with_base(role_layer_toml, &config.codex_home)?;
+    let model_provider = match provider {
+        RoleProvider::Stored(id) => Some(id.to_owned()),
+        RoleProvider::FromRole
+            if !is_built_in
+                && config_file.parent() == Some(config.codex_home.join("agents").as_path()) =>
+        {
+            role_config.model_provider
+        }
+        RoleProvider::FromRole => None,
+    };
     let mut overrides = AgentRoleOverrides {
         developer_instructions: role_config.developer_instructions,
         model: role_config.model,
+        model_provider,
         model_reasoning_effort: role_config.model_reasoning_effort,
         model_reasoning_summary: role_config.model_reasoning_summary,
         model_verbosity: role_config.model_verbosity,
@@ -177,6 +203,26 @@ mod role_overrides {
         overrides: &AgentRoleOverrides,
     ) -> anyhow::Result<Config> {
         let mut next_config = config.clone();
+        if let Some(provider_id) = &overrides.model_provider {
+            let layers = &config.config_layer_stack;
+            if layers
+                .required_model_provider()
+                .is_some_and(|required| required != provider_id)
+            {
+                return Err(anyhow!("role provider conflicts with managed provider"));
+            }
+            layers
+                .requirements_toml()
+                .check_model_provider(provider_id)?;
+            if provider_id != &config.model_provider_id {
+                next_config.model_provider = config
+                    .model_providers
+                    .get(provider_id)
+                    .cloned()
+                    .ok_or_else(|| anyhow!("role provider is not configured"))?;
+                next_config.model_provider_id.clone_from(provider_id);
+            }
+        }
         next_config.config_layer_stack = next_config
             .config_layer_stack
             .with_session_config(role_layer_toml)?;
