@@ -34,6 +34,27 @@ fn overlays_only_explicit_fields_and_appends_new_models() {
 }
 
 #[test]
+fn routing_is_local_exact_and_rejects_malformed_provider_ids() {
+    let extensions = Extensions::parse(
+        br#"{"models":[
+        {"slug":"custom","model_provider":"LocalNewAPI"},
+        {"slug":"invalid","model_provider":" LocalNewAPI"},
+        {"slug":"other","model_provider":false}
+    ]}"#,
+    )
+    .expect("parse local bindings");
+    assert_eq!(extensions.provider_for("custom"), Ok(Some("LocalNewAPI")));
+    assert_eq!(extensions.provider_for("Custom"), Ok(None));
+    assert!(extensions.provider_for("invalid").is_err());
+    assert!(extensions.provider_for("other").is_err());
+    let original = vec![model("custom"), model("invalid"), model("other")];
+    assert_eq!(
+        extensions.apply(original.clone()).expect("metadata"),
+        original
+    );
+}
+
+#[test]
 fn invalid_entries_are_rejected() {
     for value in [
         json!({"models": [{"slug": "duplicate"}, {"slug": "duplicate"}]}),

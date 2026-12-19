@@ -42,3 +42,18 @@ This is metadata customization, **not protocol emulation or a minimum-client-
 version bypass**. A model requiring a newer Codex protocol still requires an
 upgrade. Server authorization, API compatibility, and provider authentication
 continue to apply. Keep this feature separate from subagent provider overrides.
+
+## Routing main-thread requests
+
+Add `"model_provider": "LocalNewAPI"` to the existing `deepseek-flash` entry
+to route that exact slug to `[model_providers.LocalNewAPI]` in `config.toml`.
+Use an explicit Responses-compatible endpoint with its own authentication.
+Keep URLs and credentials out of this file. Restart after changes. Selecting an
+unbound model returns to the thread's original provider. Role-based subagent
+selection is independent. This does not translate Chat Completions to Responses.
+
+Only bind providers you trust with the entire conversation. Switching in the
+same thread can share earlier messages, instructions, tool results and supported
+attachments with the destination. Use a new thread to avoid sharing history.
+Managed provider restrictions still apply. An unavailable binding is an error,
+not permission to send the request to the default endpoint.

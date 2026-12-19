@@ -173,6 +173,10 @@ pub struct RefreshedModelCatalog {
 
 /// Coordinates model discovery plus cached metadata on disk.
 pub trait ModelsManager: fmt::Debug + Send + Sync {
+    fn local_model_provider(&self, _slug: &str) -> Result<Option<&str>, String> {
+        Ok(None)
+    }
+
     /// Whether to schedule initialization, without waiting on the catalog lock or auth.
     /// Return true when readiness is unknown or credentials must be resolved first.
     fn needs_initialization(&self) -> bool {
@@ -449,6 +453,7 @@ pub struct OpenAiModelsManager {
 /// Static model manager backed by an authoritative in-process catalog.
 #[derive(Debug)]
 pub struct StaticModelsManager {
+    extensions: Option<Arc<Extensions>>,
     remote_models: Vec<ModelInfo>,
     auth_manager: Option<Arc<AuthManager>>,
     origin: ModelOrigin,
@@ -533,6 +538,7 @@ impl OpenAiModelsManager {
 
 impl StaticModelsManager {
     pub fn with_local_extensions(mut self, settings: &ModelCatalogSettings) -> Self {
+        self.extensions.clone_from(&settings.extensions);
         if let Some(extensions) = &settings.extensions
             && let Cow::Owned(models) = extensions.overlay(&self.remote_models)
         {
@@ -549,6 +555,7 @@ impl StaticModelsManager {
     ) -> Self {
         Self {
             remote_models: model_catalog.models,
+            extensions: None,
             auth_manager,
             origin,
         }
@@ -556,6 +563,13 @@ impl StaticModelsManager {
 }
 
 impl ModelsManager for OpenAiModelsManager {
+    fn local_model_provider(&self, slug: &str) -> Result<Option<&str>, String> {
+        self.settings
+            .extensions
+            .as_ref()
+            .map_or(Ok(None), |extensions| extensions.provider_for(slug))
+    }
+
     fn needs_initialization(&self) -> bool {
         if self.endpoint_client.auth_requires_resolution() {
             return true;
@@ -1196,6 +1210,12 @@ impl OpenAiModelsManager {
 }
 
 impl ModelsManager for StaticModelsManager {
+    fn local_model_provider(&self, slug: &str) -> Result<Option<&str>, String> {
+        self.extensions
+            .as_ref()
+            .map_or(Ok(None), |extensions| extensions.provider_for(slug))
+    }
+
     fn needs_initialization(&self) -> bool {
         false
     }

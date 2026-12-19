@@ -733,6 +733,43 @@ impl ModelClient {
         }
     }
 
+    pub(crate) fn isolated_for_provider(
+        &self,
+        provider: SharedModelProvider,
+        factory: HttpClientFactory,
+    ) -> Self {
+        let state = &self.state;
+        let mut client = Self::new(
+            provider,
+            self.agent_identity_policy,
+            state.thread_id,
+            state.context_ids.clone(),
+            state.session_source.clone(),
+            state.originator.clone(),
+            state.model_verbosity,
+            state.content_item_kinds_enabled,
+            state.reasoning_effort_override_enabled,
+            state.enable_request_compression,
+            state.include_timing_metrics,
+            /*beta_features_header*/ None,
+            state.concurrent_reasoning_summaries_enabled,
+            state.output_token_replay_enabled,
+            /*attestation_provider*/ None,
+            factory,
+            state.workspace_routing.clone(),
+            Vec::new(),
+        );
+        client.budget_policy.clone_from(&self.budget_policy);
+        client
+            .executed_tool_calls
+            .clone_from(&self.executed_tool_calls);
+        client.event_sender.clone_from(&self.event_sender);
+        client
+            .required_cyber_access_programs
+            .clone_from(&self.required_cyber_access_programs);
+        client
+    }
+
     pub(crate) fn with_executed_tool_calls(mut self, recorder: ExecutedToolCalls) -> Self {
         self.executed_tool_calls = Some(recorder);
         self

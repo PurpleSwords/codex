@@ -1425,6 +1425,9 @@ impl Session {
         build_mode: TurnContextBuildMode,
         git_enrichment_policy: GitEnrichmentPolicy,
     ) -> Arc<TurnContext> {
+        let mut session_configuration = session_configuration;
+        let default_provider = session_configuration.provider.clone();
+        let route = self.select_turn_provider(&mut session_configuration);
         let default_turn_environment = turn_environments.resolve_env(/*target*/ None).ok();
         let mut per_turn_config = Self::build_per_turn_config(
             &session_configuration,
@@ -1562,6 +1565,17 @@ impl Session {
                 .map(|discovery| discovery.snapshot.as_ref().clone())
                 .unwrap_or_else(|| HostSkillsSnapshot::new(Arc::new(SkillLoadOutcome::default()))),
         );
+        if let Err(error) = route {
+            turn_context
+                .extension_data
+                .insert(super::model_routing::RouteError(error));
+        } else if !Arc::ptr_eq(&default_provider, &turn_context.provider) {
+            let client = self.services.model_client.isolated_for_provider(
+                turn_context.provider.clone(),
+                turn_context.config.http_client_factory(),
+            );
+            turn_context.extension_data.insert(client);
+        }
         if let Some(discovery) = skill_discovery {
             turn_context.extension_data.insert(discovery);
         }
