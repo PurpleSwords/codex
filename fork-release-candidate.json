@@ -1,0 +1,24 @@
+{
+  "version": "0.177.3-fork.1",
+  "previousLatest": "0.153.4-fork.4",
+  "sourceSha": "287640aa23c1dd81e7b412f4c1a045c3c759a7b0",
+  "validationRun": 50536793940,
+  "blockingRun": 50536784831,
+  "artifactId": 17343451485,
+  "artifactSha256": "fd37db664a2a22ed8b98013cdaffa9d75968d251a485f6ffc43460921209cd99",
+  "ciExceptions": {
+    "Bazel / Bazel test on windows-latest for x86_64-pc-windows-msvc (native main)": "Windows Bazel exited -1073740791 during test compilation; timing, watcher and sandbox tests also failed. Separate Windows release builds and installs passed.",
+    "Bazel / Bazel clippy on macos-15 for aarch64-apple-darwin": "macOS ARM Clippy link failed with no space left on device. Release build passed separately.",
+    "Bazel / Bazel test on windows-latest for x86_64-pc-windows-gnullvm shard 2/4": "Windows multi-environment copy_file timed out waiting for an event at core/tests/common/lib.rs:480; not a packaging check.",
+    "Bazel / Verify release build on macos-15 for aarch64-apple-darwin": "macOS ARM Bazel verification ran out of disk. The actual arm64 release archive built and installed successfully.",
+    "Bazel / Bazel test on windows-latest for x86_64-pc-windows-gnullvm shard 3/4": "Windows sandbox writable-root assertion also seen on the prior main run; TUI notification timer assertion also failed. Not treated as passing.",
+    "Bazel / Bazel test on windows-latest for x86_64-pc-windows-gnullvm shard 4/4": "Windows shell-command unit test exceeded 300 seconds; 103 other executed targets passed.",
+    "Bazel / Bazel test on macos-15-intel for x86_64-apple-darwin shard 1/2": "Intel macOS multi-environment MCP event timeout persisted. Agent message timing check passed on retry; release installation passed.",
+    "Bazel / Bazel test on ubuntu-24.04 for x86_64-unknown-linux-gnu": "Linux GNU runner received shutdown signal and exited 143. This is not the Linux musl release build.",
+    "Bazel / Bazel test on macos-15-intel for x86_64-apple-darwin shard 2/2": "Intel macOS multi-environment copy, idle Escape and app-server startup timeouts. The release CLI separately passed install and launch.",
+    "Bazel / Bazel test on macos-15 for aarch64-apple-darwin shard 2/2": "macOS PTY descriptor test at macos_descriptor_tests.rs:146 also failed on previous main.",
+    "Bazel / Bazel test on ubuntu-24.04 for x86_64-unknown-linux-musl": "Linux musl network approval tests at network_approval.rs:1368 timed out as on previous main. Standalone release build and launch passed.",
+    "Bazel / Bazel test on windows-latest for x86_64-pc-windows-gnullvm": "Aggregate of the reviewed Windows gnullvm shards 2, 3 and 4.",
+    "Bazel result": "Aggregate of the reviewed Bazel failures in run 50536784831 only."
+  }
+}
