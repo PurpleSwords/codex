@@ -819,6 +819,34 @@ async fn load_config_resolves_agent_controls() -> std::io::Result<()> {
             false,
         )
     );
+    assert_eq!(
+        config.multi_agent_version_for_model(Some(MultiAgentVersion::V2)),
+        MultiAgentVersion::Disabled
+    );
+
+    Ok(())
+}
+
+#[tokio::test]
+async fn agents_multi_agent_version_overrides_model_catalog() -> std::io::Result<()> {
+    let codex_home = TempDir::new()?;
+    std::fs::write(
+        codex_home.path().join(CONFIG_TOML_FILE),
+        "[agents]\nmulti_agent_version = \"v1\"\n",
+    )?;
+
+    let config = load_config_with_home_as_cwd(&codex_home).await?;
+
+    for selected in [
+        Some(MultiAgentVersion::V2),
+        Some(MultiAgentVersion::V3),
+        None,
+    ] {
+        assert_eq!(
+            config.multi_agent_version_for_model(selected),
+            MultiAgentVersion::V1
+        );
+    }
 
     Ok(())
 }
@@ -1255,6 +1283,7 @@ async fn multi_agent_v2_uses_agents_max_concurrent_threads_per_session() -> std:
 enabled = true
 
 [agents]
+multi_agent_version = "v1"
 max_concurrent_threads_per_session = 7
 "#,
     )?;
@@ -1266,6 +1295,10 @@ max_concurrent_threads_per_session = 7
             config.effective_agent_max_threads(MultiAgentVersion::V2),
         ),
         (8, Some(7))
+    );
+    assert_eq!(
+        config.multi_agent_version_for_model(Some(MultiAgentVersion::V3)),
+        MultiAgentVersion::V2
     );
 
     Ok(())

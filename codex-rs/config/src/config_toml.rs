@@ -807,6 +807,9 @@ pub struct AgentsToml {
     /// Whether multi-agent tools are enabled. Defaults to true.
     /// An enabled `features.multi_agent_v2` setting takes precedence.
     pub enabled: Option<bool>,
+    /// Globally select the multi-agent backend instead of model catalog metadata.
+    /// An enabled `features.multi_agent_v2` setting still takes precedence.
+    pub multi_agent_version: Option<MultiAgentVersionConfig>,
     /// Maximum number of spawned agent threads that can be open concurrently per session.
     /// When unset, the selected multi-agent backend uses its default.
     #[serde(alias = "max_threads")]
@@ -836,6 +839,14 @@ pub struct AgentsToml {
     /// ```
     #[serde(default, flatten)]
     pub roles: BTreeMap<String, AgentRoleToml>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MultiAgentVersionConfig {
+    V1,
+    V2,
+    V3,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq, JsonSchema)]
