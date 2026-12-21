@@ -30,6 +30,7 @@ use codex_config::apply_default_gcp_auth;
 use codex_config::config_toml::CircuitBreakAction;
 use codex_config::config_toml::ConfigToml;
 use codex_config::config_toml::DEFAULT_PROJECT_DOC_MAX_BYTES;
+use codex_config::config_toml::MultiAgentVersionConfig;
 use codex_config::config_toml::ProjectConfig;
 use codex_config::config_toml::RealtimeAudioConfig;
 use codex_config::config_toml::RealtimeConfig;
@@ -1024,6 +1025,9 @@ pub struct Config {
     /// Whether multi-agent tools are enabled through `[agents]`.
     pub agents_enabled: bool,
 
+    /// Global multi-agent version selector from `[agents]`.
+    pub agent_multi_agent_version: Option<MultiAgentVersionConfig>,
+
     /// User-configured maximum number of spawned agent threads per session.
     pub agent_max_threads: Option<usize>,
 
@@ -1881,7 +1885,11 @@ impl Config {
         } else if !self.agents_enabled {
             Some(MultiAgentVersion::Disabled)
         } else {
-            None
+            self.agent_multi_agent_version.map(|version| match version {
+                MultiAgentVersionConfig::V1 => MultiAgentVersion::V1,
+                MultiAgentVersionConfig::V2 => MultiAgentVersion::V2,
+                MultiAgentVersionConfig::V3 => MultiAgentVersion::V3,
+            })
         }
     }
 
@@ -4388,6 +4396,10 @@ impl Config {
             .as_ref()
             .and_then(|agents| agents.enabled)
             .unwrap_or(true);
+        let agent_multi_agent_version = cfg
+            .agents
+            .as_ref()
+            .and_then(|agents| agents.multi_agent_version);
         let agent_max_threads = cfg
             .agents
             .as_ref()
@@ -4946,6 +4958,7 @@ impl Config {
                 .collect(),
             tool_output_token_limit: cfg.tool_output_token_limit,
             agents_enabled,
+            agent_multi_agent_version,
             agent_max_threads,
             agent_default_subagent_model,
             agent_default_subagent_reasoning_effort,

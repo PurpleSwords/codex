@@ -75,6 +75,14 @@
           "description": "Maximum nesting depth for V1 agent threads. Ignored by V2.",
           "format": "int32",
           "type": "integer"
+        },
+        "multi_agent_version": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/MultiAgentVersionConfig"
+            }
+          ],
+          "description": "Globally select the multi-agent backend instead of model catalog metadata. An enabled `features.multi_agent_v2` setting still takes precedence."
         }
       },
       "type": "object"
@@ -3743,6 +3751,14 @@
         }
       },
       "type": "object"
+    },
+    "MultiAgentVersionConfig": {
+      "enum": [
+        "v1",
+        "v2",
+        "v3"
+      ],
+      "type": "string"
     },
     "NetworkDomainPermissionToml": {
       "enum": [
