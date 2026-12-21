@@ -38,13 +38,6 @@ async fn load_config_rejects_missing_agent_role_config_file() -> std::io::Result
     let missing_path = codex_home.path().join("agents").join("researcher.toml");
     let cfg = ConfigToml {
         agents: Some(AgentsToml {
-            enabled: None,
-            max_concurrent_threads_per_session: None,
-            max_depth: None,
-            default_subagent_model: None,
-            default_subagent_reasoning_effort: None,
-            job_max_runtime_seconds: None,
-            interrupt_message: None,
             roles: BTreeMap::from([(
                 "researcher".to_string(),
                 AgentRoleToml {
@@ -53,6 +46,7 @@ async fn load_config_rejects_missing_agent_role_config_file() -> std::io::Result
                     nickname_candidates: None,
                 },
             )]),
+            ..Default::default()
         }),
         ..Default::default()
     };
@@ -804,6 +798,10 @@ async fn load_config_resolves_agent_controls() -> std::io::Result<()> {
     let config = load_base_config(codex_home.abs(), cfg).await?;
 
     assert_eq!(
+        config.multi_agent_version_for_model(Some(MultiAgentVersion::V2)),
+        MultiAgentVersion::Disabled
+    );
+    assert_eq!(
         (
             config.agents_enabled,
             config.agent_max_depth,
@@ -818,10 +816,6 @@ async fn load_config_resolves_agent_controls() -> std::io::Result<()> {
             Some(ReasoningEffort::High),
             false,
         )
-    );
-    assert_eq!(
-        config.multi_agent_version_for_model(Some(MultiAgentVersion::V2)),
-        MultiAgentVersion::Disabled
     );
 
     Ok(())
@@ -1297,8 +1291,12 @@ max_concurrent_threads_per_session = 7
         (8, Some(7))
     );
     assert_eq!(
-        config.multi_agent_version_for_model(Some(MultiAgentVersion::V3)),
+        config.multi_agent_version_for_model(Some(MultiAgentVersion::V1)),
         MultiAgentVersion::V2
+    );
+    assert_eq!(
+        config.multi_agent_version_for_model(Some(MultiAgentVersion::V3)),
+        MultiAgentVersion::V3
     );
 
     Ok(())

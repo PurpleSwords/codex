@@ -1,6 +1,7 @@
 use anyhow::Result;
 use codex_config::CONFIG_TOML_FILE;
 use codex_config::LoaderOverrides;
+use codex_config::config_toml::MultiAgentVersionConfig;
 use codex_config::loader::project_trust_key;
 use codex_config::test_support::CloudConfigBundleFixture;
 use codex_core::TurnInputRequest;
@@ -398,6 +399,20 @@ async fn multi_agent_config_precedence_overrides_remote_model_selector() -> Resu
     })
     .await?;
     assert!(tool_names(&v1_body).contains(&"multi_agent_v1".to_string()));
+
+    let mut v3_model = remote_model("test-multi-agent-v3-overridden");
+    v3_model.multi_agent_version = Some(MultiAgentVersion::V3);
+    let overridden_body = response_body_for_remote_model(v3_model, |config| {
+        config.agent_multi_agent_version = Some(MultiAgentVersionConfig::V1);
+        config
+            .features
+            .disable(Feature::MultiAgentV2)
+            .expect("test config should allow feature update");
+    })
+    .await?;
+    let names = tool_names(&overridden_body);
+    assert!(names.iter().any(|name| name == "multi_agent_v1"));
+    assert!(names.iter().all(|name| name != MULTI_AGENT_V2_NAMESPACE));
 
     let mut disabled_model = remote_model("test-multi-agent-disabled");
     disabled_model.multi_agent_version = Some(MultiAgentVersion::Disabled);

@@ -1885,13 +1885,11 @@ impl Config {
         } else if !self.agents_enabled {
             Some(MultiAgentVersion::Disabled)
         } else {
-            self.agent_multi_agent_version
-                .map(|version| match version {
-                    MultiAgentVersionConfig::V1 => MultiAgentVersion::V1,
-                    MultiAgentVersionConfig::V2 => MultiAgentVersion::V2,
-                    MultiAgentVersionConfig::V3 => MultiAgentVersion::V3,
-                })
-                .or(selected)
+            self.agent_multi_agent_version.map(|version| match version {
+                MultiAgentVersionConfig::V1 => MultiAgentVersion::V1,
+                MultiAgentVersionConfig::V2 => MultiAgentVersion::V2,
+                MultiAgentVersionConfig::V3 => MultiAgentVersion::V3,
+            })
         }
     }
 
