@@ -22,6 +22,7 @@ concurrency:
 env:
   CODEX_BAZEL_GCS_BUCKET: ${{ secrets.CODEX_BAZEL_GCS_BUCKET }}
   CODEX_BAZEL_GCS_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.CODEX_BAZEL_GCS_WORKLOAD_IDENTITY_PROVIDER }}
+  CODEX_MACOS_CI_PREBUILT_V8: ${{ github.repository == 'PurpleSwords/codex' }}
 
 jobs:
   compare:
@@ -571,13 +572,17 @@ jobs:
           )
           bazel_wrapper_args=()
           bazel_target_list_args=()
-          if [[ "$RUNNER_OS" == Linux && "${{ runner.environment }}" == github-hosted ]]; then
+          if [[ "$RUNNER_OS" != Windows && "${{ runner.environment }}" == github-hosted ]]; then
+            df -h "$GITHUB_WORKSPACE"
+            trap 'df -h "$GITHUB_WORKSPACE"' EXIT
             bazel_clippy_args+=(
               --jobs=3
               --@rules_rust//rust/settings:extra_rustc_flag=-Cdebuginfo=0
               --@rules_rust//rust/settings:extra_exec_rustc_flag=-Cdebuginfo=0
-              --@rules_rust//rust/settings:extra_rustc_flag=-Cstrip=symbols
             )
+            if [[ "$RUNNER_OS" == Linux ]]; then
+              bazel_clippy_args+=(--@rules_rust//rust/settings:extra_rustc_flag=-Cstrip=symbols)
+            fi
           fi
           if [[ "${RUNNER_OS}" == "Windows" ]]; then
             bazel_wrapper_args+=(--windows-cross-compile)

@@ -40,6 +40,8 @@ def select_jobs(paths: list[str] | None, *, draft: bool) -> dict:
         if path.startswith(".github/workflows/") or path in SHARED_SHARD_SCRIPTS:
             continue
         windows |= "windows" in path or file.suffix == ".ps1"
+        # The V8 consumer aliases select prebuilt inputs only on macOS CI.
+        mac |= path == "third_party/v8/BUILD.bazel"
         mac |= any(token in path for token in ("macos", "darwin", "seatbelt"))
         musl |= "musl" in path or "linux-sandbox" in path
 

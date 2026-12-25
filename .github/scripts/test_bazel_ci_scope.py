@@ -77,6 +77,25 @@ class BazelScopeTest(unittest.TestCase):
                 self.assertEqual(jobs["targets"], [])
                 self.assertIn(LINUX, jobs["lint"])
 
+    def test_v8_consumer_changes_cover_both_macos_architectures(self):
+        root = Path(__file__).resolve().parents[2]
+        self.assertEqual(
+            plan_jobs(["third_party/v8/BUILD.bazel"], draft=False, root=root),
+            {
+                "tests": [
+                    {**MAC, "shard": 1},
+                    {**INTEL, "shard": 1},
+                    {**MAC, "shard": 2},
+                    {**INTEL, "shard": 2},
+                    LINUX,
+                ],
+                "lint": [MAC, LINUX],
+                "windows": False,
+                "release": False,
+                "targets": [],
+            },
+        )
+
     def test_main_and_manual_verify_all_platforms(self):
         self.assertEqual(
             select_jobs(None, draft=False),

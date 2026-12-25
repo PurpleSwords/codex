@@ -4,6 +4,9 @@ inputs:
   target:
     description: Rust target triple with Codex-built V8 release artifacts.
     required: true
+  export-cargo-env:
+    description: Export the verified archive and bindings for subsequent Cargo steps.
+    default: 'true'
 
 runs:
   using: composite
@@ -12,6 +15,7 @@ runs:
       shell: bash
       env:
         TARGET: ${{ inputs.target }}
+        EXPORT_CARGO_ENV: ${{ inputs.export-cargo-env }}
       run: |
         set -euo pipefail
 
@@ -62,5 +66,7 @@ runs:
 
         # Existing Windows-built release manifests use CRLF line endings.
         (cd "${binding_dir}" && tr -d '\r' < "${checksums_path}" | "${checksum_command[@]}")
-        echo "RUSTY_V8_ARCHIVE=${archive_path}" >> "${GITHUB_ENV}"
-        echo "RUSTY_V8_SRC_BINDING_PATH=${binding_path}" >> "${GITHUB_ENV}"
+        if [[ "$EXPORT_CARGO_ENV" == true ]]; then
+          echo "RUSTY_V8_ARCHIVE=${archive_path}" >> "${GITHUB_ENV}"
+          echo "RUSTY_V8_SRC_BINDING_PATH=${binding_path}" >> "${GITHUB_ENV}"
+        fi
