@@ -4,6 +4,9 @@ inputs:
   target:
     description: Rust target triple with Codex-built V8 release artifacts.
     required: true
+  archive-only:
+    description: Download only the native archive for Bazel's distdir without setting Cargo overrides.
+    default: 'false'
 
 runs:
   using: composite
@@ -12,6 +15,7 @@ runs:
       shell: bash
       env:
         TARGET: ${{ inputs.target }}
+        ARCHIVE_ONLY: ${{ inputs.archive-only }}
       run: |
         set -euo pipefail
 
@@ -53,7 +57,6 @@ runs:
           exit 1
         fi
         curl -fsSL "${base_url}/${archive_name}?${query}" -o "${archive_path}"
-        curl -fsSL "${base_url}/${binding_name}?${query}" -o "${binding_path}"
 
         if [[ "$(wc -l < "${checksums_path}")" -ne 2 ]]; then
           echo "Expected exactly two checksums for ${TARGET} in ${checksums_path}" >&2
@@ -61,6 +64,11 @@ runs:
         fi
 
         # Existing Windows-built release manifests use CRLF line endings.
+        if [[ "$ARCHIVE_ONLY" == true ]]; then
+          (cd "${binding_dir}" && tr -d '\r' < "${checksums_path}" | awk -v name="$archive_name" '$2 == name' | "${checksum_command[@]}")
+          exit 0
+        fi
+        curl -fsSL "${base_url}/${binding_name}?${query}" -o "${binding_path}"
         (cd "${binding_dir}" && tr -d '\r' < "${checksums_path}" | "${checksum_command[@]}")
         echo "RUSTY_V8_ARCHIVE=${archive_path}" >> "${GITHUB_ENV}"
         echo "RUSTY_V8_SRC_BINDING_PATH=${binding_path}" >> "${GITHUB_ENV}"

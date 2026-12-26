@@ -98,6 +98,15 @@ def bazel_args_with_remote_config(
     # Avoid storing a second copy while using the GCS action cache.
     if env.get("GITHUB_ACTIONS") == "true":
         cache_args.append("--disk_cache=")
+    if (
+        env.get("CODEX_MACOS_CI_PREBUILT_V8") == "true"
+        and env.get("RUNNER_OS") == "macOS"
+        and args[command_idx] in {"build", "test"}
+    ):
+        cache_args.append("--define=codex_macos_ci_prebuilt_v8=1")
+        distdir = Path(env["RUNNER_TEMP"]) / "rusty_v8"
+        if distdir.is_dir():
+            cache_args.append(f"--distdir={distdir}")
     bucket = env.get("CODEX_BAZEL_GCS_BUCKET")
     credentials = env.get("CODEX_BAZEL_GCS_CREDENTIALS")
     if (

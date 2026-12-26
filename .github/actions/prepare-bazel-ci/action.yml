@@ -184,6 +184,41 @@ runs:
         restore-keys: |
           ${{ steps.cache_bazel_repository_key.outputs.repository-cache-restore-key }}
 
+    # Only the native archive is shared. Bazel generates the Rust bindings.
+    - name: Restore macOS V8 archive
+      id: v8_restore
+      if: runner.os == 'macOS' && env.CODEX_MACOS_CI_PREBUILT_V8 == 'true' && inputs.use-cache == 'true'
+      continue-on-error: true
+      uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+      with:
+        path: ${{ runner.temp }}/rusty_v8/*.a.gz
+        key: bazel-v8-archive-v2-${{ inputs.target }}-${{ hashFiles('third_party/v8/rusty_v8_*.sha256') }}
+
+    # On a miss, populate --distdir before the long test step. Bazel's
+    # http_file rules check the SHA-256 on hits and fetch missing files.
+    - name: Download verified macOS V8 archive
+      id: v8_download
+      if: >-
+        runner.os == 'macOS' && env.CODEX_MACOS_CI_PREBUILT_V8 == 'true' &&
+        inputs.use-cache == 'true' && steps.v8_restore.outputs.cache-hit != 'true'
+      continue-on-error: true
+      uses: ./.github/actions/setup-rusty-v8
+      with:
+        target: ${{ inputs.target }}
+        archive-only: 'true'
+
+    - name: Save macOS V8 archive before tests
+      if: >-
+        steps.v8_download.outcome == 'success' &&
+        steps.v8_restore.outputs.cache-primary-key != '' &&
+        github.ref == 'refs/heads/main' &&
+        (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      continue-on-error: true
+      uses: actions/cache/save@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+      with:
+        path: ${{ runner.temp }}/rusty_v8/*.a.gz
+        key: ${{ steps.v8_restore.outputs.cache-primary-key }}
+
     - name: Set up Bazel execution logs
       shell: bash
       run: |

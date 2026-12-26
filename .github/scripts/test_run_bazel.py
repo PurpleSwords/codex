@@ -11,6 +11,42 @@ import run_bazel
 
 
 class RunBazelCiTest(unittest.TestCase):
+    def test_macos_ci_can_use_pinned_v8_with_or_without_cached_downloads(self):
+        with TemporaryDirectory(prefix="bazel cache ") as temp:
+            env = {
+                "GITHUB_ACTIONS": "true",
+                "RUNNER_OS": "macOS",
+                "RUNNER_TEMP": temp,
+                "CODEX_MACOS_CI_PREBUILT_V8": "true",
+            }
+            flags = ["--disk_cache=", "--define=codex_macos_ci_prebuilt_v8=1"]
+            targets = ["--", "//codex-rs/core:core-unit-tests"]
+            for command in ("build", "test"):
+                self.assertEqual(
+                    run_bazel.bazel_args_with_remote_config([command, *targets], env),
+                    [command, *flags, *targets],
+                )
+            distdir = Path(temp) / "rusty_v8"
+            distdir.mkdir()
+            self.assertEqual(
+                run_bazel.bazel_args_with_remote_config(["test", *targets], env),
+                ["test", *flags, f"--distdir={distdir}", *targets],
+            )
+
+    def test_v8_ci_opt_in_is_limited_to_macos_builds_and_tests(self):
+        for command, runner, enabled in (
+            ("build", "Linux", "true"),
+            ("test", "Windows", "true"),
+            ("build", "macOS", "false"),
+            ("query", "macOS", "true"),
+        ):
+            with self.subTest(command=command, runner=runner, enabled=enabled):
+                env = {"RUNNER_OS": runner, "CODEX_MACOS_CI_PREBUILT_V8": enabled}
+                args = [command, "--", "//..."]
+                self.assertEqual(
+                    run_bazel.bazel_args_with_remote_config(args, env), args
+                )
+
     def test_cache_permissions_and_run_arguments(self) -> None:
         with TemporaryDirectory() as temp_dir:
             credentials = Path(temp_dir) / "job credentials.json"
