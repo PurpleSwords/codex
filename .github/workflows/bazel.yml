@@ -256,6 +256,15 @@ jobs:
             python3 .github/scripts/prepare_nextest_version.py bash .github/scripts/run-bazel-ci.sh \
               "${bazel_wrapper_args[@]}" -- "${bazel_test_args[@]}" -- "$@"
           }
+          # Every hosted Mac shard must verify its own archive and generated
+          # bindings before running consumers, even if the other shard is queued.
+          if [[ -n "$MACOS_SHARD" && "$CODEX_MACOS_CI_PREBUILT_V8" == true ]]; then
+            v8_test=//codex-rs/v8-poc:v8-poc-unit-tests
+            echo "::group::Verify V8 ABI on $BAZEL_TARGET"
+            run_tests "$v8_test"
+            echo "::endgroup::"
+            bazel_targets+=("-$v8_test")
+          fi
           if [[ "$BAZEL_TARGET" == x86_64-unknown-linux-gnu ]]; then
             for target in "${bazel_targets[@]}"; do
               if [[ "$target" == //... || "$target" == //codex-rs/core/... ]]; then

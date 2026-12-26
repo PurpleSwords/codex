@@ -80,7 +80,7 @@ alias(
     actual = ":v8_152_2_0_x86_64_pc_windows_gnullvm_bazel",
 )
 
-# The fork's macOS CI consumes the same pinned sandbox pair as Cargo.
+# The fork's macOS CI reuses the pinned sandbox archive.
 # Keep source builds as the default, including for the V8 producers.
 config_setting(
     name = "macos_ci_prebuilt_v8",
@@ -163,10 +163,25 @@ alias(
     }),
 )
 
+# The published 152.2.0 Darwin bindings disagree with the archive on CppGC
+# member storage and the inline TypedArray threshold. Generate only the Rust
+# bindings with the same profile as the sandbox release pair for this CPU.
+v8_artifact_files(
+    name = "macos_ci_sandbox_binding",
+    srcs = [":binding_generated_152_2_0"],
+    profile = "sandbox_release",
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:macos"],
+    v8_cpu = select({
+        "@platforms//cpu:aarch64": "arm64",
+        "@platforms//cpu:x86_64": "x64",
+    }),
+)
+
 alias(
     name = "rusty_v8_binding_for_target",
     actual = select({
-        ":macos_ci_prebuilt_v8": ":rusty_v8_prebuilt_binding_for_target",
+        ":macos_ci_prebuilt_v8": ":macos_ci_sandbox_binding",
         "//conditions:default": ":rusty_v8_source_binding_for_target",
     }),
 )

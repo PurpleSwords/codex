@@ -184,20 +184,19 @@ runs:
         restore-keys: |
           ${{ steps.cache_bazel_repository_key.outputs.repository-cache-restore-key }}
 
-    # Keep the small, pinned pair separate from the job's repository cache.
-    # Both test shards, Clippy and verify-release-build use the same inputs.
-    - name: Restore macOS V8 archive and bindings
+    # Only the native archive is shared. Bazel generates the Rust bindings.
+    - name: Restore macOS V8 archive
       id: v8_restore
       if: runner.os == 'macOS' && env.CODEX_MACOS_CI_PREBUILT_V8 == 'true' && inputs.use-cache == 'true'
       continue-on-error: true
       uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
       with:
-        path: ${{ runner.temp }}/rusty_v8
-        key: bazel-v8-sandbox-v1-${{ inputs.target }}-${{ hashFiles('third_party/v8/rusty_v8_*.sha256', '.github/actions/setup-rusty-v8/action.yml') }}
+        path: ${{ runner.temp }}/rusty_v8/*.a.gz
+        key: bazel-v8-archive-v2-${{ inputs.target }}-${{ hashFiles('third_party/v8/rusty_v8_*.sha256') }}
 
     # On a miss, populate --distdir before the long test step. Bazel's
     # http_file rules check the SHA-256 on hits and fetch missing files.
-    - name: Download verified macOS V8 inputs
+    - name: Download verified macOS V8 archive
       id: v8_download
       if: >-
         runner.os == 'macOS' && env.CODEX_MACOS_CI_PREBUILT_V8 == 'true' &&
@@ -206,9 +205,9 @@ runs:
       uses: ./.github/actions/setup-rusty-v8
       with:
         target: ${{ inputs.target }}
-        export-cargo-env: 'false'
+        archive-only: 'true'
 
-    - name: Save macOS V8 inputs before tests
+    - name: Save macOS V8 archive before tests
       if: >-
         steps.v8_download.outcome == 'success' &&
         steps.v8_restore.outputs.cache-primary-key != '' &&
@@ -217,7 +216,7 @@ runs:
       continue-on-error: true
       uses: actions/cache/save@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
       with:
-        path: ${{ runner.temp }}/rusty_v8
+        path: ${{ runner.temp }}/rusty_v8/*.a.gz
         key: ${{ steps.v8_restore.outputs.cache-primary-key }}
 
     - name: Set up Bazel execution logs
